@@ -122,6 +122,9 @@
               <div>
                 {#each item.reasons as issue}<div>
                     {issue.reason}{issue.count > 1 ? " (" + issue.count + " occurrences)" : ""}
+                    {#if issue.link}<a href={issue.link} target="_blank" rel="noopener noreferrer">
+                        Open in Google Flights
+                      </a>{/if}
                   </div>{/each}
               </div>
             </div>

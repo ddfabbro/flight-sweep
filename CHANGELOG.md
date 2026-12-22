@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Explain when Google Flights leaves a route's fares out of its search page, link each affected date pair to Google Flights, and check those dates again on the next search instead of caching them as having no flights.
+
 ## 0.1.0
 
 - Compare round-trip fares across flexible dates and multiple airports.

@@ -1,6 +1,8 @@
 """Local checks with no Google traffic."""
 
+import json
 import unittest
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -138,6 +140,83 @@ class Tests(unittest.TestCase):
                 self.assertTrue(result["partial"])
                 self.assertEqual(result["issues"][0]["count"], 2)
                 self.assertIn("without a price", result["issues"][0]["reason"])
+
+    def test_withheld_page(self):
+        def page(rows, airlines):
+            payload = [None] * 24
+            payload[2] = rows
+            payload[7] = [None, [[], airlines]]
+            return SimpleNamespace(
+                text="<script>AF_initDataCallback({key: 'ds:1', hash: '1', data:"
+                + json.dumps(payload)
+                + ", sideChannel: {}});</script>"
+            )
+
+        # Google names the route's airlines but leaves the itineraries to the browser.
+        self.assertTrue(server.withheld(page(None, [["KC", "Air Astana"]])))
+        # With no airlines, Google has nothing for the route.
+        self.assertFalse(server.withheld(page(None, [])))
+        self.assertFalse(server.withheld(page([[]], [["KC", "Air Astana"]])))
+        self.assertFalse(server.withheld(SimpleNamespace(text="<html></html>")))
+        self.assertFalse(server.withheld(None))
+
+    def test_withheld_fares_are_reported_not_cached(self):
+        from datetime import datetime
+
+        s = server.Search(
+            origin="HND,NRT",
+            destination="NQZ",
+            outbound="2027-07-15",
+            inbound="2027-07-19",
+            people=1,
+            cabin="Economy",
+            hours=48,
+            currency="JPY",
+        )
+        leg = SimpleNamespace(
+            departure_datetime=datetime(2027, 7, 15, 11),
+            arrival_datetime=datetime(2027, 7, 15, 21),
+            departure_airport=server.Airport.NRT,
+            arrival_airport=server.Airport.NQZ,
+            airline="KC",
+            flight_number="1",
+        )
+        out = SimpleNamespace(
+            legs=[leg],
+            duration=900,
+            price=90000,
+            currency="JPY",
+            model_dump_json=lambda **_: "{}",
+        )
+        with (
+            TemporaryDirectory() as temp,
+            patch.object(server.cache, "DB", Path(temp) / "test.db"),
+            patch.object(server, "withheld", return_value=True),
+        ):
+            with patch.object(server.SearchFlights, "_fetch_flights", return_value=[]):
+                result = server.matched_fares(s, lambda: False, None)
+            self.assertTrue(result["withheld"])
+            self.assertTrue(result["partial"])
+            self.assertEqual(result["rows"], [])
+            [issue] = result["issues"]
+            self.assertEqual(issue["reason"], server.WITHHELD)
+            self.assertTrue(issue["link"].startswith("https://www.google.com/travel/flights?"))
+            self.assertIn("curr=JPY", issue["link"])
+            # A later search must ask Google again rather than reuse "no flights".
+            with closing(server.cache.connect()) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM fares").fetchone()[0], 0)
+
+            # Return pages can be withheld too. The outbound page still answers.
+            with (
+                patch.object(server.SearchFlights, "_fetch_flights", side_effect=[[out], []]),
+                patch.object(server.cache, "put"),
+            ):
+                result = server.matched_fares(s, lambda: False, None)
+            self.assertFalse(result["withheld"])
+            self.assertTrue(result["partial"])
+            [issue] = result["issues"]
+            self.assertTrue(issue["reason"].startswith("Return fares for the 11:00 departure."))
+            self.assertIn("/travel/flights?", issue["link"])
 
     def test_wrong_currency(self):
         self.assertIsNone(server.offer(SimpleNamespace(price=10, currency="USD"), None, "", "EUR"))
