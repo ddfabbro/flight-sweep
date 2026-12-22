@@ -1,5 +1,7 @@
 # FlightSweep
 
+[![CI](https://github.com/ddfabbro/flight-sweep/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/ddfabbro/flight-sweep/actions/workflows/ci.yml?query=branch%3Amaster)
+
 Find the cheapest flight for a flexible date range and see how much time off each trip needs.
 
 ## Run the desktop app
