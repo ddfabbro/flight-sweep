@@ -38,10 +38,35 @@ jobs:
       - run: npm run build
       - run: ./node_modules/.bin/playwright-core install --with-deps chromium
       - run: npm test
-      - name: Check the Tauri shell
+
+  # Runs beside check. The shell embeds build/ui and the generated icons, so this job builds them too.
+  tauri:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      # Test builds skip debug info, which shortens the cold compile and link.
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.24.0"
+          package-manager-cache: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          python-version: "3.12.16"
+          require-checksums: true
+          enable-cache: false
+      - name: Install WebKitGTK build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
-          uv run --locked python -c "from scripts.package import resources; resources()"
-          cargo fmt --manifest-path src-tauri/Cargo.toml --check
-          cargo test --manifest-path src-tauri/Cargo.toml --locked --bin flightsweep-desktop
+      - run: uv sync --locked
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: uv run --locked python -c "from scripts.package import resources; resources()"
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - run: cargo test --manifest-path src-tauri/Cargo.toml --locked --bin flightsweep-desktop
