@@ -59,13 +59,13 @@ Keep an HTTP client whose DNS sockets use OS-assigned ports. A resolver that bin
 | tests | Python tests and standalone Node and Playwright suites |
 | assets | Application icon |
 
-Rebuild with `npm run build` after UI edits. For browser development run `uv run uvicorn scripts.browser:app --host 127.0.0.1 --port 8766`.
+For day-to-day work run `npm run dev` and open http://127.0.0.1:8766/. It serves `build/ui` and the API from `scripts/browser.py`, rebuilds the UI with `frontend/build.js --watch` and restarts the API when Python files change. It keeps its fares in `dev-fares.sqlite3` beside the desktop cache. The dev build is not minified and has inline source maps, so run `npm run build` before packaging.
 
 ## Desktop lifecycle
 
 Tauri embeds the Svelte UI. The Python service binds a random loopback port and passes a one-use launch handshake over stdout. Its API requires a fresh bearer token on every launch. Closing the parent pipe ends the service. The desktop opens Google Flights offers and the two project links in About in the default browser. The UI build generates offline build details and library notices. Packaging adds the target-specific Rust dependencies and writes the matching third-party notices to the runtime.
 
-For quick UI iterations use the browser command above. For a native run use `uv run --locked python scripts/package.py --dev`. Run `cargo test --locked --manifest-path src-tauri/Cargo.toml --bin flightsweep-desktop` after generating build resources. The Python packaging script injects the application version from pyproject.toml. The unpublished shell crate uses a placeholder version.
+Use the browser server above for UI and API work. Only native changes need the desktop shell. For a native run use `uv run --locked python scripts/package.py --dev`. Run `cargo test --locked --manifest-path src-tauri/Cargo.toml --bin flightsweep-desktop` after generating build resources. The Python packaging script injects the application version from pyproject.toml. The unpublished shell crate uses a placeholder version.
 
 Before release, check the final download on each target OS. On Windows move the app between two displays with different scaling, check taskbar placement, Snap Layouts, maximize, restore and F11 on each, and relaunch from a minimized state. Check that closing during a search prompts and that exiting leaves no service process.
 
