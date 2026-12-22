@@ -346,7 +346,9 @@
     force_refresh: refresh,
   };
   $: complete = from.length && to.length && start && end;
-  $: plan = buildPlan(options, weekend, holidays, limit, minEfficiency);
+  $: countries = new Map(items.map((item) => [item.code, item.country]));
+  $: country = (code) => countries.get(code);
+  $: plan = buildPlan(options, weekend, holidays, limit, minEfficiency, country);
   async function run(saved = null) {
     if (busy) {
       controller.abort();
@@ -360,6 +362,7 @@
           saved.holidays,
           saved.cap === ANY_PTO ? Infinity : saved.cap,
           saved.minEfficiency,
+          country,
         )
       : plan;
     if (grid.reason) return;

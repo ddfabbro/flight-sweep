@@ -22,16 +22,25 @@ function exclusion(d, r, weekend, holidays, limit, minimum) {
   if (leave && (r - d + 1) / leave < minimum) return "efficiency";
   return null;
 }
-function buildPlan(options, weekend, holidays, limit, minEfficiency) {
+// Google prices a search in its departure country's market, so a combined search covers
+// departures from one country only. country(code) comes from the airport catalog.
+function buildPlan(options, weekend, holidays, limit, minEfficiency, country = () => "") {
   const { from, to, start, end, trip, min } = options;
   const invalid = (reason) => ({ reason, count: 0 });
   const each = from.flatMap((origin) =>
     to.filter((t) => t !== origin).map((destination) => ({ origin, destination })),
   );
-  // One Google search can cover every selected airport. Overlapping choices stay separate.
+  // One Google search can cover every selected airport that departs from the same country.
+  // Overlapping choices stay separate.
   const together = options.combine && each.length > 1 && !from.some((code) => to.includes(code));
+  const markets = new Map();
+  for (const code of [...from].sort()) {
+    const market = country(code);
+    markets.set(market, [...(markets.get(market) || []), code]);
+  }
+  const destination = [...to].sort().join(",");
   const routes = together
-    ? [{ origin: [...from].sort().join(","), destination: [...to].sort().join(",") }]
+    ? [...markets.values()].map((codes) => ({ origin: codes.join(","), destination }))
     : each;
   if (!from.length || !to.length) return invalid("Select both airports to estimate search time.");
   if (!routes.length) return invalid("Choose different departure and arrival airports.");

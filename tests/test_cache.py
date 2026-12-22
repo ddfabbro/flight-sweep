@@ -199,6 +199,11 @@ class CacheTests(unittest.TestCase):
         overlap = s.model_copy(update={"destination": "HND,TBS", "outbound": server.date.today()})
         with self.assertRaises(server.HTTPException):
             server.search(overlap, None, self.grid)
+        # One request is priced in one market, so its departures must share a country.
+        mixed = s.model_copy(update={"origin": "HND,ICN", "outbound": server.date.today()})
+        with self.assertRaises(server.HTTPException) as raised:
+            server.search(mixed, None, self.grid)
+        self.assertIn("different countries", raised.exception.detail)
 
     def test_incomplete_retried(self):
         s = self.s.model_copy(update={"outbound": server.date.today()})

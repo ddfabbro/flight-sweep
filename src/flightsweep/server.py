@@ -102,6 +102,7 @@ class Search(BaseModel):
     # A scan reads only the outbound page and keeps Google's round-trip price for each flight.
     scan: bool = False
     # One airport code, or several separated by commas for one search that covers them all.
+    # Departures searched together must share a country, which sets Google's market.
     origin: str
     destination: str
     outbound: date
@@ -571,6 +572,9 @@ def search(s: Search, request: Request, grid: GridSession):
     origins, destinations = set(s.origin.split(",")), set(s.destination.split(","))
     if not (origins | destinations) <= airports.keys() or origins & destinations:
         raise HTTPException(400, "Select two different airports.")
+    # The first departure sets Google's market for the whole search.
+    if len({airports[code]["country"] for code in origins}) > 1:
+        raise HTTPException(400, "Search departures from different countries separately.")
     if s.outbound < date.today() or (s.inbound and s.inbound < s.outbound):
         raise HTTPException(400, "Check your travel dates.")
     try:

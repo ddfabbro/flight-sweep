@@ -63,8 +63,14 @@
   <div>PTO efficiency <span>{counts.efficiency.toLocaleString()} excluded</span></div>
   <div class="subtotal">Matching combinations <b>{plan.pairs.length.toLocaleString()}</b></div>
   {#if plan.count}
-    {#if plan.routes[0].origin.includes(",") || plan.routes[0].destination.includes(",")}
-      <div>Airport routes <span>Searched together</span></div>
+    {#if plan.routes.some((r) => r.origin.includes(",") || r.destination.includes(","))}
+      <div>
+        Airport routes <span>
+          {plan.routes.length > 1
+            ? "× " + plan.routes.length.toLocaleString() + ", one per departure country"
+            : "Searched together"}
+        </span>
+      </div>
     {:else}
       <div>Airport routes <span>× {plan.routes.length.toLocaleString()}</span></div>
     {/if}
