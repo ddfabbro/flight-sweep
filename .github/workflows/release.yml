@@ -1,0 +1,104 @@
+name: Release
+on:
+  push:
+    branches: [master]
+    paths: [pyproject.toml]
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.compare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: compare
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: python3 scripts/version.py "$BEFORE"
+
+  checks:
+    needs: version
+    if: needs.version.outputs.version != ''
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    needs: [version, checks]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    # Link-time optimization roughly doubles the cold Rust release build.
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24.24.0"
+          package-manager-cache: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.12"
+          python-version: "3.12.16"
+          require-checksums: true
+          enable-cache: false
+      - name: Install Linux display and AppImage tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev xvfb xauth dbus-x11 squashfs-tools
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: uv sync --locked
+      - name: Build and verify the AppImage
+        if: runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run -a uv run --no-sync python scripts/package.py
+      - name: Build and verify the portable EXE or DMG
+        if: runner.os != 'Linux'
+        run: uv run --no-sync python scripts/package.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: portable-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            dist/FlightSweep-*-windows-x86_64-Portable.exe
+            dist/FlightSweep-*-macos-arm64.dmg
+            dist/FlightSweep-*-linux-x86_64.AppImage
+
+  publish:
+    needs: [version, package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: v${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: portable-*
+          path: packages
+          merge-multiple: true
+      - name: Publish verified desktop downloads and checksums
+        working-directory: packages
+        run: |
+          set -euo pipefail
+          prefix="FlightSweep-${TAG#v}"
+          files=(
+            "$prefix-windows-x86_64-Portable.exe"
+            "$prefix-macos-arm64.dmg"
+            "$prefix-linux-x86_64.AppImage"
+          )
+          for file in "${files[@]}"; do test -s "$file"; done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          gh release create "$TAG" "${files[@]}" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "FlightSweep $TAG" --generate-notes

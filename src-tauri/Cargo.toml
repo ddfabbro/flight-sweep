@@ -1,0 +1,42 @@
+[package]
+name = "flightsweep-desktop"
+version = "0.0.0"
+publish = false
+edition = "2021"
+rust-version = "1.94"
+
+[features]
+bundled = []
+
+[[bin]]
+name = "portable"
+path = "src/portable.rs"
+required-features = ["bundled"]
+test = false
+
+[build-dependencies]
+tauri-build = "=2.8.0"
+
+[dependencies]
+dirs = "=7.0.0"
+flate2 = "=1.1.11"
+hex = "=0.4.3"
+sha2 = "=0.11.3"
+tempfile = "=3.27.0"
+tauri = { version = "=2.13.0", features = ["custom-protocol"] }
+tauri-plugin-single-instance = "=2.5.5"
+tauri-plugin-window-state = "=2.5.1"
+tauri-plugin-notification = "=2.8.1"
+open = "=5.4.5"
+serde_json = "=1.0.157"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Foundation", "Win32_Graphics_Gdi"] }
+
+[profile.release]
+strip = true
+opt-level = "s"
+# Whole-program optimization halves the shell (10.9 to 4.7 MB on Windows), but a cold
+# release build takes about twice as long.
+lto = true
+codegen-units = 1

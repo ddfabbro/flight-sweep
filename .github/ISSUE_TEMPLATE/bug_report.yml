@@ -1,0 +1,27 @@
+name: Bug report
+description: Report something that isn't working in FlightSweep.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Remove personal details from examples and screenshots. For vulnerabilities, follow the [security policy](https://github.com/ddfabbro/flight-sweep/security/policy).
+  - type: input
+    id: environment
+    attributes:
+      label: FlightSweep version and operating system
+      placeholder: "0.1.0 on Windows 11"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the relevant search settings and use sample dates and airports.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you expect, and what happened instead?
+    validations:
+      required: true

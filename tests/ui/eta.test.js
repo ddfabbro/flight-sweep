@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { SearchClock, etaLabel } from "../../frontend/src/eta.js";
+const clock = (n, workers = 1, delay = 2, trip = "One way") =>
+  new SearchClock({ workers, delay, trip }, n);
+assert.equal(clock(0).estimate(0), 0);
+assert.equal(clock(4, 1, 1).estimate(0), 8);
+assert.equal(clock(4, 2, 1).estimate(0), 5);
+assert.equal(clock(4, 3, 10).estimate(0), 32);
+const c = clock(3, 1, 2, "Round trip");
+assert.equal(c.estimate(0), 36);
+const hit = c.start(0);
+c.finish(hit, 0.1, { cached: true });
+assert.equal(c.estimate(1), 24);
+const job = c.start(1);
+assert.equal(c.estimate(6), 19);
+c.finish(job, 10, { requests: 3, network_seconds: 9 });
+assert.equal(c.estimate(10), 9);
+const last = c.start(10);
+assert.equal(c.estimate(15), 4);
+c.finish(last, 18, { requests: 0 });
+assert.equal(c.estimate(19), 0);
+assert.equal(etaLabel(3610), "≈ 1h 1m left");
+console.log("Cache, delay, parallelism, elapsed time, adaptation and completion passed.");
