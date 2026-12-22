@@ -1,0 +1,25 @@
+[project]
+name = "flightsweep"
+version = "0.1.0"
+description = "Compare flight prices and time off across flexible dates."
+requires-python = ">=3.12,<3.13"
+license = "GPL-3.0-only"
+dependencies = [
+  "airportsdata==20261207", "anyio==4.16.0", "babel==2.19.0",
+  "curl-cffi==0.17.1", "fastapi==0.168.0", "flights==0.11.1",
+  "pydantic==2.14.4",
+  "tzdata==2026.6", "uvicorn==0.56.0",
+]
+
+[dependency-groups]
+dev = ["pyinstaller==6.22.3", "ruff==0.17.7", "pillow==13.0.0", "resvg-py==0.5.0"]
+
+[tool.uv]
+exclude-newer = "8 days"
+
+[tool.ruff]
+line-length = 100
+
+[build-system]
+requires = ["uv_build==0.13.12"]
+build-backend = "uv_build"

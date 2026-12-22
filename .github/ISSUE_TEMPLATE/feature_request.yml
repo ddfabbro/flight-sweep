@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest an improvement to FlightSweep.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Tell us where the current workflow falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How could FlightSweep help?
+      description: A short example is welcome.
+    validations:
+      required: true
