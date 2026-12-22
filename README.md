@@ -28,7 +28,7 @@ FlightSweep uses an unofficial Google Flights integration. Results can be incomp
 
 ## Developer quick start
 
-Install [Git](https://git-scm.com/), [Node.js 24.24.0](https://nodejs.org/) and [uv 0.13.12](https://docs.astral.sh/uv/getting-started/installation/). Install [Rust stable](https://rustup.rs/) and the [desktop build tools](docs/development.md#desktop-build-tools) for your platform. Start in the repository root.
+Install [Git](https://git-scm.com/), [Node.js 24.24.0](https://nodejs.org/) and [uv 0.13.12](https://docs.astral.sh/uv/getting-started/installation/). Start in the repository root.
 
 1. Install dependencies. uv manages Python 3.12.
 
@@ -37,12 +37,13 @@ Install [Git](https://git-scm.com/), [Node.js 24.24.0](https://nodejs.org/) and 
    uv sync --locked
    ```
 
-2. Build the Svelte UI and launch the desktop app.
+2. Run FlightSweep in your browser.
 
    ```sh
-   npm run build
-   uv run --locked python scripts/package.py --dev
+   npm run dev
    ```
+
+   Open <http://127.0.0.1:8766/>. Your edits rebuild automatically, so just reload the page.
 
 3. Run the offline tests. The first command downloads Chromium.
 
@@ -51,7 +52,14 @@ Install [Git](https://git-scm.com/), [Node.js 24.24.0](https://nodejs.org/) and 
    npm test
    ```
 
-4. Build a single download for your current platform.
+4. To check window or packaging changes, run the desktop app. This needs [Rust](https://rustup.rs/) and the [desktop build tools](docs/development.md#desktop-build-tools).
+
+   ```sh
+   npm run build
+   uv run --locked python scripts/package.py --dev
+   ```
+
+5. Build a single download for your current platform.
 
    ```sh
    uv run --locked python scripts/package.py

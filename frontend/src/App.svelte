@@ -52,7 +52,10 @@
     if (resizeOffset === null || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
     preferredWidth = Math.max(minWidth, Math.min(limit, Math.round(event.clientX - resizeOffset)));
   }
+  // Save on pointerup, which runs before a quick reload. lostpointercapture can arrive later
+  // and also covers a cancelled drag.
   function finishResize() {
+    if (resizeOffset === null) return;
     resizeOffset = null;
     rememberWidth();
   }
@@ -634,6 +637,7 @@
       title="Drag to resize or double-click to reset"
       onpointerdown={startResize}
       onpointermove={resize}
+      onpointerup={finishResize}
       onlostpointercapture={finishResize}
       ondblclick={resetWidth}
       onkeydown={resizeKeys}
