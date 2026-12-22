@@ -33,6 +33,12 @@ try {
   await p.setViewportSize({ width: 960, height: 850 });
   await p.waitForFunction(() => document.querySelector("#searches").offsetWidth === 226);
   await p.setViewportSize({ width: 1240, height: 850 });
+  // The app reads the viewport width on the resize event, which can arrive after
+  // setViewportSize returns. Wait for the saved width before the key changes it.
+  await p.waitForFunction(
+    (w) => document.querySelector("#searches").offsetWidth === w,
+    original + 100,
+  );
   await divider.press("ArrowLeft");
   assert.equal(await railWidth(), original + 90);
   await divider.press("End");
