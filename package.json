@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node frontend/build.js && uv run --locked python scripts/notices.py",
+    "dev": "uv run --locked python scripts/dev.py",
     "test": "uv run --locked python scripts/test.py",
     "format": "prettier --write frontend tests/ui",
     "lint": "prettier --check frontend tests/ui"
