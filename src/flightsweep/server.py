@@ -26,7 +26,7 @@ from fli.models import (
     TripType,
 )
 from fli.search import SearchFlights
-from fli.search._tfs import _blocked_page_reason, build_tfs, page_url
+from fli.search._tfs import _blocked_page_reason, build_tfs, extract_payload, page_url
 from fli.search.client import Client as Transport
 from fli.search.exceptions import SearchConnectionError, SearchParseError, SearchTimeoutError
 from pydantic import BaseModel, Field, field_validator
@@ -158,6 +158,30 @@ class PageError(Exception):
     """Google answered one page without flight data. Other lookups can continue."""
 
 
+class Withheld(Exception):
+    """Google's page names the route's airlines but leaves its itineraries to the browser."""
+
+
+WITHHELD = (
+    "Google Flights left these fares out of its search page. They load only in a browser, "
+    "so FlightSweep can't read them yet."
+)
+
+
+def withheld(response):
+    """Tell a page whose fares load later in the browser from a route with no flights.
+
+    For some routes and dates Google sends the page with its airline filter filled in but no
+    itineraries, and the browser fetches them with a signed request. That page is not an
+    answer, so it must never be cached as "no flights".
+    """
+    try:
+        payload = extract_payload(response.text)
+        return payload[2] is None and payload[3] is None and bool(payload[7][1][1])
+    except (AttributeError, IndexError, TypeError):
+        return False
+
+
 def reason(exc, timeout):
     if isinstance(exc, PageError):
         return str(exc)
@@ -243,6 +267,7 @@ class PacedClient:
         self.client, self.settings, self.cancelled = client, settings, cancelled
         self.requests = 0
         self.network_seconds = 0.0
+        self.last = None
 
     def fetch(self, url, **kwargs):
         """Send one paced GET. Return the response, its block page and its retry interval."""
@@ -301,6 +326,7 @@ class PacedClient:
             )
             raise Blocked(problem)
         response.raise_for_status()
+        self.last = response
         return response
 
 
@@ -356,6 +382,8 @@ def matched_fares(s: Search, cancelled, transport):
                 )
                 or []
             )
+            if not flights and withheld(engine.client.last):
+                raise Withheld()
             if all(
                 f.legs
                 and f.duration
@@ -378,7 +406,29 @@ def matched_fares(s: Search, cancelled, transport):
 
     rows = []
     issues = Counter()
-    outbounds = load(0)
+    # Pages Google left for the browser to fill in, keyed by issue so the user can open them.
+    links = {}
+
+    def result(withheld=False):
+        return {
+            "rows": sorted(rows, key=lambda x: x["cost"]),
+            "partial": bool(issues),
+            "withheld": withheld,
+            "stamp": oldest,
+            "requests": engine.client.requests,
+            "network_seconds": round(engine.client.network_seconds, 3),
+            "issues": [
+                {"reason": msg, "count": n, **({"link": links[msg]} if msg in links else {})}
+                for msg, n in issues.items()
+            ],
+        }
+
+    try:
+        outbounds = load(0)
+    except Withheld:
+        issues[WITHHELD] += 1
+        links[WITHHELD] = page_url(build_tfs(filters), s.currency, "en", market)
+        return result(withheld=True)
     # A scan keeps each outbound flight with Google's round-trip price and skips the returns.
     returns = len(segments) == 2 and not s.scan
     if returns and s.return_limit:
@@ -397,6 +447,14 @@ def matched_fares(s: Search, cancelled, transport):
                 ) from exc
             except Cancelled:
                 raise
+            except Withheld:
+                message = (
+                    f"Return fares for the {out.legs[0].departure_datetime:%H:%M} departure. "
+                    + WITHHELD
+                )
+                issues[message] += 1
+                links[message] = page_url(build_tfs(filters), s.currency, "en", market)
+                continue
             except Exception as exc:
                 logging.getLogger(__name__).exception("Return lookup failed")
                 issues[
@@ -420,14 +478,7 @@ def matched_fares(s: Search, cancelled, transport):
                 issues[
                     f"Google quoted a fare in {(back or out).currency} instead of {s.currency}."
                 ] += 1
-    return {
-        "rows": sorted(rows, key=lambda x: x["cost"]),
-        "partial": bool(issues),
-        "stamp": oldest,
-        "requests": engine.client.requests,
-        "network_seconds": round(engine.client.network_seconds, 3),
-        "issues": [{"reason": msg, "count": n} for msg, n in issues.items()],
-    }
+    return result()
 
 
 @app.post("/cached")

@@ -173,7 +173,30 @@ try {
   await label("Toggle dark theme").click();
   await label("Search details").hover();
   await checkDetailsColor();
-  console.log("Resume, airport grid, mobile and PTO passed");
+  // Google sometimes leaves a route's fares for the browser to load. Say so instead of
+  // blaming the filters, and link each date pair to Google Flights.
+  const google = "https://www.google.com/travel/flights?tfs=synthetic&hl=en&gl=JP&curr=USD";
+  await p.unroute("**/search");
+  await p.route("**/search", (r) =>
+    r.fulfill({
+      json: {
+        partial: true,
+        withheld: true,
+        issues: [
+          { reason: "Google Flights left these fares out of its search page.", link: google },
+        ],
+        rows: [],
+      },
+    }),
+  );
+  await click("Search flights");
+  await p.getByText(/didn't include fares for these dates/).waitFor();
+  assert.equal(await p.getByText(/relax the filters/).count(), 0);
+  const links = p.locator(".issue a", { hasText: "Open in Google Flights" });
+  assert.equal(await links.count(), await p.locator(".issue").count());
+  assert.equal(await links.first().getAttribute("href"), google);
+  assert.equal(await links.first().getAttribute("target"), "_blank");
+  console.log("Resume, airport grid, mobile, PTO and withheld fares passed");
 } finally {
   await browser.close();
 }

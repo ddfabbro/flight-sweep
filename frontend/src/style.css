@@ -1520,6 +1520,12 @@ h1 svg {
   font-size: 12px;
   font-weight: 400;
 }
+.issue a {
+  margin-left: 6px;
+  color: var(--accent);
+  font-weight: 600;
+  white-space: nowrap;
+}
 .headTip {
   color: inherit;
   gap: 5px;

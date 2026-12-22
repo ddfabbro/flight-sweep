@@ -249,6 +249,8 @@
     total = 0,
     failed = 0,
     partial = 0,
+    // Date pairs whose fares Google left out of its search page for the browser to load.
+    withheld = 0,
     raw = [],
     controller,
     stopped = false;
@@ -376,7 +378,7 @@
     // A quick scan prices every date pair from its outbound page, then checks the cheapest.
     const top = q.trip === "Round trip" ? Math.min(q.scan_top || 0, count) : 0;
     raw = [];
-    cached = finished = failed = partial = oldest = 0;
+    cached = finished = failed = partial = withheld = oldest = 0;
     total = count + (saved ? 0 : top);
     eta = q.force_refresh ? "Estimating…" : "Checking cache…";
     restoring = !!saved;
@@ -415,6 +417,7 @@
           ),
         );
       raw = raw;
+      if (data.withheld) withheld++;
       if (data.partial) {
         partial++;
         record(
@@ -894,9 +897,11 @@
                     ? "Searching Google Flights…"
                     : stopped
                       ? "Search stopped."
-                      : failed
-                        ? "No verified fares available."
-                        : "No matching flights. Try a longer window or relax the filters."}
+                      : withheld
+                        ? "Google Flights didn't include fares for these dates in its search page. Open them on Google Flights from Details."
+                        : failed
+                          ? "No verified fares available."
+                          : "No matching flights. Try a longer window or relax the filters."}
                 </td>
               </tr>{/each}
             {#if results.length > shown}<tr>
