@@ -209,7 +209,7 @@
   });
   let cacheVersion = 0;
   const cacheUpdated = () => cacheVersion++;
-  let dark = false,
+  let dark = true,
     cacheNote = "";
   $: document.documentElement.classList.toggle("dark", dark);
   async function clearCache() {
@@ -366,7 +366,7 @@
       cities = new Map(items.map((item) => [item.code, item.groupName || item.title]));
       try {
         const v = JSON.parse(localStorage.getItem("sweep.settings"));
-        dark = !!v?.dark;
+        dark = typeof v?.dark === "boolean" ? v.dark : true;
         notify = !!v?.notify;
         if (currencies.includes(v?.currency)) currency = v.currency;
         if (
