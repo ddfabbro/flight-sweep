@@ -35,11 +35,11 @@ Every release bundles the pinned IANA database from `tzdata`. Packaging opens ev
 
 ## Fare lookups
 
-The departure airport determines the Google Flights market for both legs and the offer link. When airports are searched together, the first departure code in alphabetical order sets the market. The chosen display currency is independent of that market.
+The departure airport determines the Google Flights market for both legs and the offer link. Departures searched together share a country, so they share a market. The service rejects a search whose departures span countries. The chosen display currency is independent of that market.
 
 For each uncached date pair, FlightSweep fetches outbound options and selects each eligible departure before requesting its returns. **Return lookups** limits this to the cheapest outbound flights. Each price comes from the matching return option. Both legs must meet the duration limit.
 
-With **Search airports together**, one request lists every selected departure and arrival airport, separated by commas in the job's `origin` and `destination`. The service sorts the codes so the cache key is stable, and each row records its actual airports. Routes where an airport appears on both sides are searched separately.
+With **Search airports together**, one request lists every selected departure and arrival airport, separated by commas in the job's `origin` and `destination`. The service sorts the codes so the cache key is stable, and each row records its actual airports. `plan.js` groups departures by the catalog's country and makes one request per group with every destination. Destinations don't affect the market. Routes where an airport appears on both sides are searched separately.
 
 A quick scan sends `scan: true`, reads only the outbound page and keeps Google's round-trip "from" price with no return leg. The UI then runs full lookups for the cheapest scanned date pairs and replaces their estimates. Scans, limited and full lookups have separate cache keys and share the outbound page cache.
 

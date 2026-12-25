@@ -20,7 +20,7 @@ A round trip loads one page of outbound flights, then one page of returns for ea
 
 Each Google request takes about 2 seconds of spacing, and every date pair needs at least one. Two settings cut the number of requests:
 
-- **Search airports together** is on by default. When you select several airports, such as NRT and HND, one request covers all of them for each date pair. In tests Google kept the cheapest fare for every airport but sometimes left out a pricier alternative. Turn it off to search each airport route separately.
+- **Search airports together** is on by default. When you select several airports, such as NRT and HND, one request covers all of them for each date pair. Google prices a search in the departure country's market, so departures from different countries get one request per country. In tests Google kept the cheapest fare for every airport but sometimes left out a pricier alternative. Turn it off to search each airport route separately.
 - **Quick scan** loads only the outbound page for every date pair and keeps Google's round-trip price for each outbound flight. FlightSweep then checks returns for the 10, 20 or 50 cheapest date pairs. Unchecked rows show **Return not checked** and a **from** price. That price can be lower than a fare you can book within your duration limit, because the return was not checked.
 
 Long result lists show 200 rows at a time. Scroll down or select **Show 200 more** to see more. Sorting and filters still apply to every result.

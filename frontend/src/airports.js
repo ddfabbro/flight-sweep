@@ -12,6 +12,7 @@ export function airportItems(catalog) {
       code,
       title: city,
       detail: name + ", " + country,
+      country,
       key: code.toLowerCase(),
       city: clean(city),
       metro: clean(metro?.name ?? ""),

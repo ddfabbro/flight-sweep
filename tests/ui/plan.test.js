@@ -30,6 +30,24 @@ test("airports searched together make one route per date pair", () => {
   );
   assert.equal(overlap.routes.length, 3);
 });
+test("airports searched together split by departure country", () => {
+  const country = (code) => ({ GVA: "CH", ZRH: "CH", MLH: "FR", NRT: "JP" })[code];
+  const plan = buildPlan(
+    { ...input, combine: true, from: ["ZRH", "MLH", "GVA"], to: ["TBS", "NRT"] },
+    [0, 6],
+    [],
+    Infinity,
+    1,
+    country,
+  );
+  // Destinations never set the market, so they stay together.
+  assert.deepEqual(plan.routes, [
+    { origin: "GVA,ZRH", destination: "NRT,TBS" },
+    { origin: "MLH", destination: "NRT,TBS" },
+  ]);
+  assert.equal(plan.count, 30);
+  assert.equal(plan.jobAt(1).body.origin, "MLH");
+});
 test("zero PTO always qualifies and overlapping holidays count only once", () => {
   const d = num(input.start);
   assert.equal(pto(d, d + 6, [0, 6], [d, d + 1, d + 2, d + 3, d + 4, d + 5, d + 6]), 0);
