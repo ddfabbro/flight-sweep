@@ -47,10 +47,13 @@
           score,
         });
     }
-    return ranked
-      .sort((a, b) => a.score - b.score)
-      .slice(0, 8)
-      .map((r) => r.item);
+    return (
+      ranked
+        // Metro airports lead ties, so an outlying airfield cannot hide the group option.
+        .sort((a, b) => a.score - b.score || !a.item.metroCode - !b.item.metroCode)
+        .slice(0, 8)
+        .map((r) => r.item)
+    );
   }
   $: options = open ? matches(value, items) : [];
   $: query = clean(value);

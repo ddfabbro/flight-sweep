@@ -21,6 +21,16 @@ try {
     await p.keyboard.press("Escape");
     assert.equal(await p.locator(".speedTip:popover-open").count(), 0);
   }
+  // NAY and CXO share a city name with these metros and sort ahead of their airports.
+  for (const [city, codes] of [
+    ["Beijing", "PEK · PKX"],
+    ["Houston", "HOU · IAH"],
+  ]) {
+    await label("From").fill(city);
+    const first = p.getByRole("option").first();
+    assert.match(await first.innerText(), /All airports/, city);
+    assert.ok((await first.innerText()).includes(codes), city);
+  }
   await label("From").fill("Tokyo");
   await p
     .getByRole("option", { name: /All airports/ })
