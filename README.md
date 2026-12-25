@@ -22,7 +22,7 @@ Builds are unsigned and macOS builds are not notarized. Your OS may restrict lau
 ## Try a short search
 
 1. Pick airports and a one-week date window. FlightSweep starts empty on first use and remembers your tabs on this device.
-2. Set your weekends and public holidays in **Holiday calendar**.
+2. Set your weekends and public holidays in **Holidays**.
 3. Hover over the time estimate to check how many searches are needed.
 4. Choose **Search flights**. Sort by **Price**, **Trip length**, **PTO required** or **PTO efficiency**.
 
