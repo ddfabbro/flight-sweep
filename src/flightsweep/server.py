@@ -350,6 +350,32 @@ def search_filters(s: Search):
     )
 
 
+def usable(s: Search, segment, flights):
+    """Keep flights that fit the duration limit and match the requested day and airports."""
+    return [
+        f
+        for f in flights
+        if f.legs
+        and f.duration
+        and f.duration <= s.hours * 60
+        and f.legs[0].departure_datetime.date().isoformat() == segment.travel_date
+        and f.legs[0].departure_airport in {a for a, _ in segment.departure_airport}
+        and f.legs[-1].arrival_airport in {a for a, _ in segment.arrival_airport}
+    ]
+
+
+def connects(out, back):
+    return not back or back.legs[0].departure_datetime > out.legs[-1].arrival_datetime
+
+
+def stored_flights(rows):
+    """Read one cached page. A page saved in an older format counts as missing."""
+    try:
+        return [FlightResult.model_validate_json(row) for row in rows]
+    except ValueError:
+        return None
+
+
 def matched_fares(s: Search, cancelled, transport):
     """Keep selected outbounds and request metrics local to this date pair."""
     market = airports[s.origin.split(",")[0]]["country"]
@@ -367,11 +393,9 @@ def matched_fares(s: Search, cancelled, transport):
         hit = None if s.force_refresh else cache.read_many([page], ttl).get(0)
         flights = None
         if hit:
-            try:
-                flights = [FlightResult.model_validate_json(row) for row in hit[1]]
+            flights = stored_flights(hit[1])
+            if flights is not None:
                 oldest = min(oldest, hit[0])
-            except ValueError:
-                pass
         if flights is None:
             flights = (
                 engine._fetch_flights(
@@ -394,16 +418,7 @@ def matched_fares(s: Search, cancelled, transport):
                 cache.put(
                     page, [f.model_dump_json(exclude={"booking_token"}) for f in flights], ttl
                 )
-        return [
-            f
-            for f in flights or []
-            if f.legs
-            and f.duration
-            and f.duration <= s.hours * 60
-            and f.legs[0].departure_datetime.date().isoformat() == segment.travel_date
-            and f.legs[0].departure_airport in {a for a, _ in segment.departure_airport}
-            and f.legs[-1].arrival_airport in {a for a, _ in segment.arrival_airport}
-        ]
+        return usable(s, segment, flights)
 
     rows = []
     issues = Counter()
@@ -466,7 +481,7 @@ def matched_fares(s: Search, cancelled, transport):
             options = [None]
         url = page_url(build_tfs(filters), s.currency, "en", market)
         for back in options:
-            if back and back.legs[0].departure_datetime <= out.legs[-1].arrival_datetime:
+            if not connects(out, back):
                 continue
             row = offer(out, back, url, s.currency)
             if row:
