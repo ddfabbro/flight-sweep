@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-- Explain when Google Flights leaves a route's fares out of its search page, link each affected date pair to Google Flights, and check those dates again on the next search instead of caching them as having no flights.
+- Set a maximum price to hide dearer fares and skip the return lookups of outbound flights that already cost more. It replaces the **Return lookups** setting, so every outbound flight within your filters is checked.
+- Show how many date pairs a quick scan covered and how many had their returns checked, and stop counting reused return checks as new lookups.
+- List flights that Google shows without a price, with a **See price** link to Google Flights.
+- Show a row with trip length, PTO and a **See flights** link for dates whose flights Google shows only in a browser, instead of reporting no flights.
+- Fill the window with the search form and results, and resize them with the sidebar.
+- Keep an outbound flight with its **from** price when its return lookup fails, instead of dropping it from the results.
+- Show the main airports first and under **All airports** for cities such as Beijing, London and New York, where smaller airfields used to hide or replace them.
 
 ## 0.1.0
 

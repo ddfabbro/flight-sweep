@@ -37,11 +37,11 @@ Every release bundles the pinned IANA database from `tzdata`. Packaging opens ev
 
 The departure airport determines the Google Flights market for both legs and the offer link. Departures searched together share a country, so they share a market. The service rejects a search whose departures span countries. The chosen display currency is independent of that market.
 
-For each uncached date pair, FlightSweep fetches outbound options and selects each eligible departure before requesting its returns. **Return lookups** limits this to the cheapest outbound flights. Each price comes from the matching return option. Both legs must meet the duration limit.
+For each uncached date pair, FlightSweep fetches outbound options and selects each eligible departure before requesting its returns. **Max price** (`max_price`) skips outbound flights priced over the limit. The service doesn't use fli's own price filter, because it would drop flights before the page is cached for other searches. Each price comes from the matching return option. Both legs must meet the duration limit.
 
 With **Search airports together**, one request lists every selected departure and arrival airport, separated by commas in the job's `origin` and `destination`. The service sorts the codes so the cache key is stable, and each row records its actual airports. `plan.js` groups departures by the catalog's country and makes one request per group with every destination. Destinations don't affect the market. Routes where an airport appears on both sides are searched separately.
 
-A quick scan sends `scan: true`, reads only the outbound page and keeps Google's round-trip "from" price with no return leg. The UI then runs full lookups for the cheapest scanned date pairs and replaces their estimates. Scans, limited and full lookups have separate cache keys and share the outbound page cache.
+A quick scan sends `scan: true`, reads only the outbound page and keeps Google's round-trip "from" price with no return leg. The UI then runs full lookups for the cheapest scanned date pairs and replaces their estimates. Scans, price-capped and full lookups have separate cache keys and share the outbound page cache.
 
 Each live grid has one in-memory fli transport for its date pairs and parallel workers. curl sessions are not thread-safe, so each worker thread in a grid keeps its own curl session. Tabs use separate transports. Sessions end on completion, stop or tab closure and expire after five idle minutes if cleanup is interrupted. All sessions share request spacing and cooldowns.
 
