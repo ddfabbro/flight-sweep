@@ -85,8 +85,10 @@ try {
   assert.equal(await firstPrice(), "$1,840");
   assert.equal(sent.length, requestCount);
   await sortEfficiency();
-  for (const mode of ["light", "dark"]) {
-    if (mode === "dark") await label("Toggle dark theme").click();
+  const theme = label("Toggle dark theme");
+  for (const mode of ["dark", "light"]) {
+    if (mode === "light") await theme.click();
+    assert.equal(await theme.getAttribute("aria-pressed"), String(mode === "dark"));
     await p.mouse.move(10, 10);
     assert.equal(await p.locator(".amount.cheapest").count(), 1);
     assert.equal(await p.locator(".amount.cheapest").innerText(), "$1,840");
