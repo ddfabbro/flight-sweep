@@ -2050,21 +2050,26 @@ body:has(.resizeSidebar.resizing) {
 }
 :root.dark {
   color-scheme: dark;
-  --blue: #83afff;
+  --blue: #66adff;
   --success: #63e6a5;
   --success-bg: #214939;
   --error: #ff939d;
   --cached: #47c998;
   --incomplete: #ffae67;
-  --accent: #1c62e8;
-  --panel: #313338;
-  --soft: #2b2d31;
-  --ink: #f2f3f5;
-  --muted: #b5bac1;
-  --line: #44464e;
-  --outline: #50535b;
+  --accent: #3068ef;
+  --selected: #202020;
+  --selected-border: #393939;
+  --hover-accent: #2559d6;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+  --panel: #0a0a0a;
+  --soft: #121212;
+  --ink: #ededed;
+  --muted: #a3a3a3;
+  --line: #202020;
+  --outline: #353535;
   color: var(--ink);
-  background: #1e1f22;
+  background: #000;
 }
 :root .popup .choices [aria-selected="true"],
 :root .stations [aria-selected="true"],
@@ -2092,7 +2097,7 @@ body:has(.resizeSidebar.resizing) {
 }
 :root.dark .station,
 :root.dark .rangeBtn {
-  background: #1e1f22;
+  background: var(--soft);
 }
 :root h1 svg {
   color: var(--blue);
@@ -2438,7 +2443,7 @@ body:has(header) {
   overflow: hidden;
 }
 .dark body:has(header) {
-  --sidebar: #25272c;
+  --sidebar: #090909;
 }
 body:has(header[hidden]) {
   --top: 0px;
@@ -2830,4 +2835,24 @@ header.inactive .caption button:not(:hover) {
   padding: 10px;
   background: var(--soft);
   border-radius: 7px;
+}
+
+/* Keep navigation neutral so actions and fare links stand out. */
+.dark :is(.addTab, .tab.current, .filterButton span, .chip) {
+  color: var(--ink);
+}
+.dark .addTab {
+  background: var(--soft);
+}
+.dark .tab.current {
+  border-color: transparent;
+}
+.dark :is(.popup, .stations, dialog) {
+  background: #101010;
+  border: 1px solid #2a2a2a;
+  border-radius: 14px;
+  box-shadow: 0 12px 36px #0008;
+}
+.dark .popup .choices button {
+  border-radius: 6px;
 }
