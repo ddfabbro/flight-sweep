@@ -1,7 +1,7 @@
 export const WINDOW_DAYS = 90;
 export const ANY_PTO = 31;
 
-// Discord Accents, ordered green, yellow, orange, red.
+// PTO efficiency runs from green (highest) through yellow and orange to red (lowest).
 const accents = {
   light: [0x006b3b, 0x765700, 0x964305, 0xaa263e],
   lightBg: [0xdbf6e6, 0xfff4bd, 0xffe5cf, 0xffe4e9],
