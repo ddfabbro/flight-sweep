@@ -766,12 +766,16 @@ sup {
 }
 /* Keep search controls and the save action reachable on short displays. */
 .settings {
-  --inset: clamp(14px, 4vw, 24px);
+  --inset: clamp(14px, 4vw, 26px);
+  width: min(732px, 96vw);
   padding: 0;
-  width: min(564px, 96vw);
   max-height: 94dvh;
   overflow: hidden;
   box-shadow: 0 16px 64px #0003;
+}
+.settings::backdrop {
+  background: #0008;
+  backdrop-filter: blur(4px);
 }
 .settings form {
   display: flex;
@@ -780,34 +784,41 @@ sup {
   padding: 0;
   max-height: calc(94dvh - 2px);
   font-size: 14px;
+  background: var(--soft);
 }
 .settingsHeading,
 .settingsActions,
 .cacheHeading,
-.settingsGroup h4,
-.speedNote {
+.settingsGroup h4 {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 .settingsHeading,
-.settingsActions,
-.cacheHeading {
-  justify-content: space-between;
-}
-.settingsHeading,
 .settingsActions {
   padding: 12px var(--inset);
   flex: none;
+  background: var(--panel);
 }
 .settingsHeading {
   border-bottom: 1px solid var(--line);
+}
+.settingsHeading h3 {
+  font-size: 17px;
+  letter-spacing: -0.025em;
+  margin-right: auto;
 }
 .settingsHeading button {
   width: 30px;
   height: 30px;
   border-radius: 7px;
   color: var(--muted);
+}
+.settingsHeading .resetDefaults {
+  width: auto;
+  padding: 0 8px;
+  font-size: 13px;
+  gap: 6px;
 }
 .settingsHeading button:hover {
   color: var(--ink);
@@ -819,29 +830,54 @@ sup {
   overscroll-behavior: contain;
 }
 .settingsGroup {
-  padding: 13px 0 7px;
-}
-.settingsGroup + .settingsGroup {
-  border-top: 1px solid var(--line);
+  margin-top: 20px;
 }
 .settingsGroup h4 {
   margin: 0;
-  font-size: 14px;
-  color: var(--blue);
+  font-size: 15px;
   font-weight: 600;
+  letter-spacing: -0.015em;
 }
-.settingRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 148px;
-  align-items: center;
-  gap: 16px;
-  margin: 0;
-  padding: 6px 0;
-  font-weight: 600;
+.settingsGroup h4 svg:not(h1 svg),
+.settingsHeading .resetDefaults svg:not(h1 svg),
+.aboutLink svg:not(h1 svg) {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
 }
 .settingsGroup > h4,
 .cacheHeading {
-  margin-bottom: 4px;
+  margin: 0 4px 9px;
+  justify-content: space-between;
+}
+.settingsGroup > h4 {
+  justify-content: flex-start;
+}
+.settingsRows {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0 16px;
+}
+.settingRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 188px;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  padding: 10px 0;
+  font-weight: 600;
+}
+.settingRow + .settingRow {
+  border-top: 1px solid var(--line);
+}
+.settings .settingRow small {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 2px;
+}
+.settingsGroup [role="status"] {
+  margin: 0 4px 8px;
 }
 .settingRow > label {
   display: block;
@@ -903,9 +939,10 @@ sup {
   margin: 0;
 }
 .stepper span {
+  flex: 1;
   color: var(--muted);
   font-size: 12px;
-  margin: 0 10px 0 5px;
+  margin-left: 5px;
 }
 .workerChoices {
   padding: 3px;
@@ -961,22 +998,6 @@ sup {
   pointer-events: none;
   color: var(--muted);
 }
-.speedNote {
-  align-items: flex-start;
-  padding: 8px 10px;
-  font-size: 12px;
-  color: var(--muted);
-  line-height: 1.45;
-  background: var(--soft);
-  border-radius: 8px;
-  margin: 4px 0;
-}
-.speedNote svg:not(h1 svg) {
-  height: 15px;
-  width: 15px;
-  color: var(--blue);
-  margin-top: 1px;
-}
 .settings .clear {
   color: var(--blue);
   font-size: 13px;
@@ -987,18 +1008,40 @@ sup {
 }
 .settingsActions {
   border-top: 1px solid var(--line);
-  background: var(--soft);
+  justify-content: flex-end;
 }
-.settingsActions button:first-child {
+.settingsActions span {
+  margin-right: auto;
+  font-size: 13px;
   color: var(--muted);
-  padding: 8px 0;
 }
-.settingsActions button:first-child:hover {
-  color: var(--blue);
-  background: none;
+.settingsActions button {
+  margin-left: 0;
+  height: 34px;
+  padding: 0 15px;
+  font-size: 14px;
+  border-radius: 8px;
 }
-.settingsActions .primary {
-  padding-inline: 22px;
+.cancelSettings {
+  border: 1px solid var(--outline);
+}
+@media (max-width: 550px) {
+  .settingsActions span {
+    display: none;
+  }
+  .settingsHeading {
+    gap: 2px;
+  }
+  .settingsHeading h3 {
+    font-size: 15px;
+  }
+  .settingsHeading .resetDefaults {
+    font-size: 12px;
+    padding: 0 4px;
+  }
+  .settingsRows {
+    padding: 0 12px;
+  }
 }
 @media (max-width: 480px) {
   .settingRow:not(.force) {
@@ -1014,11 +1057,9 @@ sup {
   .stepper button {
     width: 40px;
   }
-  .stepper span {
-    margin-right: calc(50% - 68px);
-  }
-  .settingsActions .primary {
-    padding-inline: 12px;
+  .settingsActions button {
+    flex: 1;
+    padding-inline: 6px;
   }
   .settingsActions,
   .settingsHeading {
@@ -2708,12 +2749,13 @@ header.inactive .caption button:not(:hover) {
 }
 .aboutLink {
   justify-content: space-between;
-  border-top: 1px solid var(--line);
-  padding-top: 14px;
+  margin: 18px 4px 0;
   color: var(--muted);
   font-size: 13px;
 }
-.aboutLink button,
+.aboutLink button {
+  color: var(--muted);
+}
 .about .copyInfo {
   color: var(--blue);
 }
@@ -2855,4 +2897,25 @@ header.inactive .caption button:not(:hover) {
 }
 .dark .popup .choices button {
   border-radius: 6px;
+}
+.dark .settings form {
+  background: #000;
+}
+.dark .settings .force input {
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  background: #303030;
+}
+.dark .settings .force input:before {
+  width: 14px;
+  height: 14px;
+  background: var(--muted);
+}
+.dark .settings .force input:checked {
+  background: var(--accent);
+}
+.dark .settings .force input:checked:before {
+  transform: translateX(14px);
+  background: #000;
 }

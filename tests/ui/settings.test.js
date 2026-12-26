@@ -34,12 +34,20 @@ try {
   await open();
   assert.equal(await delay.inputValue(), "2.5");
   assert.ok(await workers("3").isChecked());
+  await delay.fill("7");
+  await button("Cancel").click();
+  await open();
+  assert.equal(await delay.inputValue(), "2.5");
+  assert.equal(await scan.inputValue(), "10");
   await page.setViewportSize({ width: 380, height: 540 });
   const body = page.locator(".settingsBody");
   assert.ok(await body.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await body.evaluate((el) => (el.scrollTop = el.scrollHeight));
   const box = await button("Save settings").boundingBox();
   assert.ok(box.y > 0 && box.y + box.height <= 540);
+  const cancel = await button("Cancel").boundingBox();
+  assert.equal(cancel.y, box.y);
+  assert.ok(cancel.x + cancel.width <= box.x);
   await button("Save settings").click();
 } finally {
   await browser.close();

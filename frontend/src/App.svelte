@@ -2,6 +2,7 @@
   import { airportItems } from "./airports.js";
   import { region } from "./region.js";
   import SettingNumber from "./SettingNumber.svelte";
+  import Scan from "@lucide/svelte/icons/scan-search";
   import Gauge from "@lucide/svelte/icons/gauge";
   import Database from "@lucide/svelte/icons/database";
   import Bell from "@lucide/svelte/icons/bell";
@@ -472,72 +473,89 @@
   >
     <div class="settingsHeading">
       <h3>Search settings</h3>
+      <button
+        class="resetDefaults"
+        type="button"
+        onclick={() => {
+          draft = { ...defaults };
+          draftRefresh = false;
+          draftNotify = false;
+        }}
+      >
+        <Reset />Reset defaults
+      </button>
       <button type="button" aria-label="Close settings" onclick={() => prefs.close()}><X /></button>
     </div>
     <div class="settingsBody" bind:this={settingsBody}>
       <div class="settingsGroup">
-        <h4><Gauge />Search speed and coverage</h4>
-        <SettingNumber
-          id="requestDelay"
-          label="Request delay"
-          help="Time between request starts, including return lookups."
-          min={1}
-          max={30}
-          step={0.5}
-          unit="sec"
-          bind:value={draft.delay}
-        />
-        <div class="settingRow">
-          <div id="workersLabel">
-            Parallel searches<small>Date combinations checked at the same time.</small>
+        <h4><Gauge />Request speed</h4>
+        <div class="settingsRows">
+          <SettingNumber
+            id="requestDelay"
+            label="Request delay"
+            help="Wait between requests to reduce rate limits."
+            min={1}
+            max={30}
+            step={0.5}
+            unit="sec"
+            bind:value={draft.delay}
+          />
+          <div class="settingRow">
+            <div id="workersLabel">
+              Parallel searches<small>Date pairs to check at once.</small>
+            </div>
+            <div class="workerChoices" role="radiogroup" aria-labelledby="workersLabel">
+              {#each [1, 2, 3] as count}
+                <label>
+                  <input
+                    type="radio"
+                    name="workers"
+                    value={count}
+                    bind:group={draft.workers}
+                  /><span>
+                    {count}
+                  </span>
+                </label>
+              {/each}
+            </div>
           </div>
-          <div class="workerChoices" role="radiogroup" aria-labelledby="workersLabel">
-            {#each [1, 2, 3] as count}
-              <label>
-                <input type="radio" name="workers" value={count} bind:group={draft.workers} /><span>
-                  {count}
-                </span>
-              </label>
-            {/each}
-          </div>
+          <SettingNumber
+            id="requestTimeout"
+            label="Timeout"
+            help="How long to wait for a response."
+            min={10}
+            max={120}
+            unit="sec"
+            bind:value={draft.timeout}
+          />
         </div>
-        <label class="settingRow force">
-          <span>
-            Search airports together<small>
-              One request covers every selected airport. Google may list fewer pricier options.
-            </small>
-          </span>
-          <input type="checkbox" bind:checked={draft.combine} />
-        </label>
-        <div class="settingRow">
-          <label for="scanTop">
-            Quick scan<small>
-              Price every date pair from its outbound flights first, then check returns for the
-              cheapest date pairs. Unchecked prices are estimates.
-            </small>
+      </div>
+      <div class="settingsGroup">
+        <h4><Scan />Search coverage</h4>
+        <div class="settingsRows">
+          <label class="settingRow force">
+            <span>
+              Search airports together<small>
+                Group airports by departure country. Some fares may be omitted.
+              </small>
+            </span>
+            <input type="checkbox" bind:checked={draft.combine} />
           </label>
-          <div class="returnChoice">
-            <select id="scanTop" bind:value={draft.scan_top}>
-              {#each scanTops as n}<option value={n}>
-                  {n ? "Check the cheapest " + n : "Off"}
-                </option>{/each}
-            </select>
-            <Down />
+          <div class="settingRow">
+            <label for="scanTop">
+              Quick scan<small>
+                Check returns only for the cheapest date pairs. Other prices are estimates.
+              </small>
+            </label>
+            <div class="returnChoice">
+              <select id="scanTop" bind:value={draft.scan_top}>
+                {#each scanTops as n}<option value={n}>
+                    {n ? "Check the cheapest " + n : "Off"}
+                  </option>{/each}
+              </select>
+              <Down />
+            </div>
           </div>
-        </div>
-        <SettingNumber
-          id="requestTimeout"
-          label="Timeout"
-          help="Maximum wait for each request."
-          min={10}
-          max={120}
-          unit="sec"
-          bind:value={draft.timeout}
-        />
-        <div class="speedNote">
-          <Info /><span>
-            Changes apply to your next search. Longer delays can help avoid rate limits.
-          </span>
         </div>
       </div>
       <div class="settingsGroup">
@@ -548,52 +566,49 @@
           </button>
         </div>
         {#if cacheNote}<small role="status">{cacheNote}</small>{/if}
-        <SettingNumber
-          id="retention"
-          label="Keep cached fares"
-          help="Reuse saved fares for 15 minutes to 7 days."
-          min={0.25}
-          max={168}
-          step={0.25}
-          unit="hr"
-          bind:value={draft.retention}
-        />
-        <label class="settingRow force">
-          <span>
-            Force refresh<small> Get fresh fares for this tab’s next search only. </small>
-          </span>
-          <input type="checkbox" aria-label="Force refresh" bind:checked={draftRefresh} />
-        </label>
+        <div class="settingsRows">
+          <SettingNumber
+            id="retention"
+            label="Keep cached fares"
+            help="Reuse fares for 15 minutes to 7 days."
+            min={0.25}
+            max={168}
+            step={0.25}
+            unit="hr"
+            bind:value={draft.retention}
+          />
+          <label class="settingRow force">
+            <span>
+              Force refresh<small> Get fresh fares for this tab’s next search only. </small>
+            </span>
+            <input type="checkbox" aria-label="Force refresh" bind:checked={draftRefresh} />
+          </label>
+        </div>
       </div>
       {#if desktop}
         <div class="settingsGroup">
           <h4><Bell />Notifications</h4>
-          <label class="settingRow force">
-            <span>
-              Completion notifications<small>
-                Notify me when a search finishes in the background.
-              </small>
-            </span>
-            <input type="checkbox" bind:checked={draftNotify} />
-          </label>
+          <div class="settingsRows">
+            <label class="settingRow force">
+              <span>
+                Completion notifications<small>
+                  Notify me when a search finishes in the background.
+                </small>
+              </span>
+              <input type="checkbox" bind:checked={draftNotify} />
+            </label>
+          </div>
         </div>
       {/if}
       <div class="aboutLink">
-        <button type="button" onclick={() => about.show()}>About FlightSweep</button>
+        <button type="button" onclick={() => about.show()}><Info />About FlightSweep</button>
         {#if version}<span>Version {version}</span>{/if}
       </div>
     </div>
     <div class="settingsActions">
-      <button
-        type="button"
-        onclick={() => {
-          draft = { ...defaults };
-          draftRefresh = false;
-          draftNotify = false;
-        }}
-      >
-        <Reset />Reset defaults
-      </button><button class="primary">Save settings</button>
+      <span>Changes apply to your next search.</span>
+      <button type="button" class="cancelSettings" onclick={() => prefs.close()}>Cancel</button>
+      <button class="primary">Save settings</button>
     </div>
   </form>
 </dialog>
