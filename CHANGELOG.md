@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
+- Group departure airports by country so each search uses the correct pricing market.
+- Start in dark mode unless you have saved a theme preference.
+- Find search speed, coverage and cache settings in separate sections, with Save and Cancel always visible.
 - Set a maximum price to hide dearer fares and skip the return lookups of outbound flights that already cost more. It replaces the **Return lookups** setting, so every outbound flight within your filters is checked.
 - Show how many date pairs a quick scan covered and how many had their returns checked, and stop counting reused return checks as new lookups.
 - List flights that Google shows without a price, with a **See price** link to Google Flights.
