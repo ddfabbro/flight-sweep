@@ -45,6 +45,22 @@ try {
   assert.ok(await active.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await divider.dblclick();
   assert.equal(await railWidth(), original);
+  // On a wide window the content fills the space beside the sidebar at any sidebar width.
+  const fills = (w) =>
+    p.waitForFunction((rail) => {
+      const box = document
+        .querySelector("[role=tabpanel]:not([hidden]) main > form")
+        .getBoundingClientRect();
+      return Math.abs(box.left - rail - 16) <= 1 && Math.abs(innerWidth - box.right - 16) <= 1;
+    }, w);
+  await p.setViewportSize({ width: 1920, height: 850 });
+  await fills(original);
+  await divider.press("End");
+  await fills(420);
+  await divider.dblclick();
+  await fills(original);
+  await p.setViewportSize({ width: 1240, height: 850 });
+  await fills(original);
   const before = await active.boundingBox();
   await toggle.click();
   assert.ok(await sidebar.isHidden());
