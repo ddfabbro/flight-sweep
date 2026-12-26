@@ -128,33 +128,59 @@ class CacheTests(unittest.TestCase):
             self.assertLogs(server.__name__, level="ERROR"),
         ):
             result = server.matched_fares(s, lambda: False, self.grid.client)
-        self.assertEqual([row["out"]["depart"] for row in result["rows"]], ["20:00"])
+        # The outbound flight without its return keeps Google's round-trip price.
+        self.assertEqual(
+            [(row["out"]["depart"], bool(row["back"])) for row in result["rows"]],
+            [("08:00", False), ("20:00", True)],
+        )
         self.assertTrue(result["partial"])
         self.assertEqual(
             result["issues"],
             [{"reason": f"Return lookup for the 08:00 departure. {error}", "count": 1}],
         )
 
-    def test_return_limit_pairs_cheapest_outbounds(self):
+    def test_max_price_skips_returns_of_dearer_outbounds(self):
         outbounds = [
             flight("NRT", "TBS", datetime(2027, 4, 29, hour), price)
-            for hour, price in [(8, 900), (10, 300), (12, None), (14, 500)]
+            for hour, price in [(8, 900), (10, 300), (12, None), (14, 500), (16, 501)]
         ]
-        back = flight("TBS", "NRT", datetime(2027, 5, 3, 9))
+        back = flight("TBS", "NRT", datetime(2027, 5, 3, 9), 700)
         full = self.s.model_copy(update={"inbound": server.date(2027, 5, 3)})
-        for limit, departures in [(2, ["10:00", "14:00"]), (3, ["08:00", "10:00", "14:00"])]:
-            s = full.model_copy(update={"return_limit": limit})
-            with patch.object(
-                server.SearchFlights, "_fetch_flights", side_effect=[outbounds] + [[back]] * limit
-            ) as fetch:
-                result = server.matched_fares(s, lambda: False, self.grid.client)
-            self.assertEqual(fetch.call_count, 1 + limit)
-            self.assertEqual(sorted(row["out"]["depart"] for row in result["rows"]), departures)
-            cache.clear()
-        # Full searches keep their keys. Pages serve both, and limited results stay apart.
-        self.assertNotIn("return_limit", cache.key(full))
-        self.assertNotEqual(cache.key(full), cache.key(s))
-        self.assertEqual(cache.key(full, "page"), cache.key(s, "page"))
+        capped = full.model_copy(update={"max_price": 500})
+        with patch.object(
+            server.SearchFlights, "_fetch_flights", side_effect=[outbounds] + [[back]] * 3
+        ) as fetch:
+            result = server.matched_fares(capped, lambda: False, self.grid.client)
+        # The limit itself still qualifies, and an unpriced flight may have a priced return.
+        self.assertEqual(fetch.call_count, 4)
+        self.assertEqual(
+            sorted(row["out"]["depart"] for row in result["rows"]), ["10:00", "12:00", "14:00"]
+        )
+        self.assertFalse(result["partial"])
+        self.assertTrue(server.cached([capped], pages=True)[0]["complete"])
+
+        # A lower limit needs no requests, and a higher one requests only the added returns.
+        lower = full.model_copy(update={"max_price": 300})
+        with patch.object(server.SearchFlights, "_fetch_flights") as fetch:
+            server.matched_fares(lower, lambda: False, self.grid.client)
+        fetch.assert_not_called()
+        higher = full.model_copy(update={"max_price": 501})
+        with patch.object(server.SearchFlights, "_fetch_flights", return_value=[back]) as fetch:
+            server.matched_fares(higher, lambda: False, self.grid.client)
+        self.assertEqual(fetch.call_count, 1)
+
+        # A price in another currency can't be compared with the limit.
+        foreign = outbounds[0].model_copy(update={"currency": "JPY"})
+        self.assertEqual(server.within_price(capped, [foreign]), [foreign])
+
+        # Capped results stay apart from full ones. Scans and one-way searches ignore the limit.
+        self.assertNotIn("max_price", cache.key(full))
+        self.assertNotEqual(cache.key(full), cache.key(capped))
+        self.assertEqual(cache.key(full, "page"), cache.key(capped, "page"))
+        for same in ({"scan": True}, {"inbound": None}):
+            self.assertEqual(
+                cache.key(full.model_copy(update=same)), cache.key(capped.model_copy(update=same))
+            )
 
     def test_scan_reads_only_outbound_page(self):
         cheap = flight("NRT", "TBS", datetime(2027, 4, 29, 8), 700)
@@ -169,10 +195,68 @@ class CacheTests(unittest.TestCase):
         self.assertEqual(
             [(r["cost"], r["back"]) for r in result["rows"]], [(700, None), (900, None)]
         )
+        # Only an unpriced flight links to its own returns.
+        unpriced = flight("NRT", "TBS", datetime(2027, 4, 29, 16), None)
+        fresh = scan.model_copy(update={"force_refresh": True})
+        with patch.object(
+            server.SearchFlights, "_fetch_flights", return_value=[unpriced, cheap, dear]
+        ):
+            rows = server.matched_fares(fresh, lambda: False, self.grid.client)["rows"]
+        self.assertEqual([row["cost"] for row in rows], [700, 900, None])
+        self.assertEqual(rows[0]["url"], rows[1]["url"])
+        self.assertNotEqual(rows[0]["url"], rows[2]["url"])
         # Scans never answer a full search, and both share the cached outbound page.
         self.assertNotEqual(cache.key(full), cache.key(scan))
         self.assertEqual(cache.key(full, "page"), cache.key(scan, "page"))
         self.assertNotIn("scan", cache.key(full))
+
+    def test_cached_pages_give_other_searches_a_head_start(self):
+        early, late, unpriced = (
+            flight("NRT", "TBS", datetime(2027, 4, 29, hour), price)
+            for hour, price in [(8, 300), (12, 500), (16, None)]
+        )
+        back = flight("TBS", "NRT", datetime(2027, 5, 3, 9), 320)
+        no_price = flight("TBS", "NRT", datetime(2027, 5, 3, 9), None)
+        full = self.s.model_copy(update={"inbound": server.date(2027, 5, 3)})
+        self.assertEqual(server.cached([full], pages=True), {})
+
+        limited = full.model_copy(update={"max_price": 400})
+        with patch.object(
+            server.SearchFlights,
+            "_fetch_flights",
+            side_effect=[[early, late, unpriced], [back], [no_price]],
+        ):
+            result = server.matched_fares(limited, lambda: False, self.grid.client)
+        # The unpriced flight is still checked and listed last, and the search is complete.
+        self.assertFalse(result["partial"])
+        self.assertEqual(result["issues"], [])
+        self.assertEqual([row["cost"] for row in result["rows"]], [320, None])
+        start = server.cached([full], pages=True)[0]
+        self.assertFalse(start["complete"])
+        self.assertEqual(
+            [(r["cost"], r["back"] is not None) for r in start["rows"]],
+            [(320, True), (500, False), (None, True)],
+        )
+        self.assertTrue(server.cached([limited], pages=True)[0]["complete"])
+        fresh = full.model_copy(update={"force_refresh": True})
+        self.assertEqual(server.cached([fresh], pages=True), {})
+
+        # Only the missing return page is requested. Google's unpriced page is cached too.
+        with patch.object(server.SearchFlights, "_fetch_flights", return_value=[back]) as fetch:
+            result = server.matched_fares(full, lambda: False, self.grid.client)
+        self.assertEqual(fetch.call_count, 1)
+        self.assertFalse(result["partial"])
+        self.assertEqual([row["cost"] for row in result["rows"]], [320, 320, None])
+        start = server.cached([full], pages=True)[0]
+        self.assertTrue(start["complete"])
+        self.assertEqual(start["rows"], result["rows"])
+        # A result built only from cached pages counts as cached, and one with requests does not.
+        with patch.object(server, "matched_fares", return_value=dict(result, requests=1)):
+            other = full.model_copy(update={"hours": 12})
+            self.assertNotIn("cached", server.search(other, None, self.grid))
+        with patch.object(server.SearchFlights, "_fetch_flights") as fetch:
+            self.assertTrue(server.search(full, None, self.grid)["cached"])
+        fetch.assert_not_called()
 
     def test_airports_searched_together(self):
         s = self.s.model_copy(update={"inbound": server.date(2027, 5, 3)})

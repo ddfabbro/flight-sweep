@@ -34,19 +34,28 @@ def connect():
 def key(s, page=None):
     params = s.model_dump(
         mode="json",
-        exclude={"delay", "timeout", "retention", "force_refresh", "return_limit", "scan"},
+        exclude={
+            "delay",
+            "timeout",
+            "retention",
+            "force_refresh",
+            "max_price",
+            "scan",
+        },
     )
     if page is not None:
         params.pop("hours")
     else:
-        # Limited searches and scans list fewer pairings, so they never answer a full search.
-        # Full searches keep their original keys, and pages are the same either way.
-        if s.return_limit:
-            params["return_limit"] = s.return_limit
+        # Scans and price-limited searches list fewer pairings, so they never answer a full
+        # search. Full searches keep their original keys, and pages are the same either way.
         if s.scan:
             params["scan"] = True
-    # Version 2 uses the departure market for every leg, including the offer link.
-    return json.dumps([2, params, page], sort_keys=True)
+        elif s.max_price and s.inbound:
+            # A scan checks no returns, so a price limit leaves its fares unchanged.
+            params["max_price"] = s.max_price
+    # Version 2 uses the departure market for every leg, including the offer link. Version 3
+    # results also list flights without a price. They are rebuilt from version 2 pages.
+    return json.dumps([3 if page is None else 2, params, page], sort_keys=True)
 
 
 def summary(keys, ttl):

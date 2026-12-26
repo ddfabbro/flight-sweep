@@ -1,33 +1,42 @@
 <script>
-  import { decimal } from "./region.js";
+  import { brief, decimal, money } from "./region.js";
   import { speedTip } from "./speedTip.js";
   import { tick } from "svelte";
   export let name,
     label,
     value,
-    min,
-    max,
+    min = 0,
+    max = 0,
     initial,
     hint = undefined,
     step = 1,
     efficiency = false,
     hours = false,
-    unlimited = false;
+    unlimited = false,
+    // A currency code makes this a price slider, whose last position is any price, stored as 0.
+    currency = "",
+    // A shorter label for the button. The full name stays available to screen readers.
+    short = name;
   let open = false,
     root,
     trigger,
     panel,
     slider;
+  $: position = currency && !value ? max : value;
   const format = (v) =>
-    efficiency
-      ? v === min
-        ? "Any"
-        : decimal(v, 1) + "×"
-      : hours
-        ? v + "h"
-        : unlimited && v === max
+    currency
+      ? v && v !== max
+        ? money(v, currency)
+        : "Any"
+      : efficiency
+        ? v === min
           ? "Any"
-          : v + (v === 1 ? " day" : " days");
+          : decimal(v, 1) + "×"
+        : hours
+          ? v + "h"
+          : unlimited && v === max
+            ? "Any"
+            : v + (v === 1 ? " day" : " days");
   function close() {
     open = false;
   }
@@ -77,7 +86,7 @@
     bind:this={trigger}
     onclick={toggle}
   >
-    {name} <span>{format(value)}</span><i></i>
+    {short} <span>{currency && value ? brief(value, currency) : format(value)}</span><i></i>
   </button>
   {#if open}
     <div class="popup sliderPop" role="dialog" aria-label={label} bind:this={panel}>
@@ -88,6 +97,7 @@
           Trip days per PTO day. Trips that need no PTO always qualify.
         </small>
       {/if}
+      {#if currency}<small class="efficiencyHint">Round-trip total for all travelers.</small>{/if}
       <input
         type="range"
         aria-label={label}
@@ -96,8 +106,12 @@
         {min}
         {max}
         {step}
-        bind:value
-        style:--fill={((value - min) / (max - min)) * 100 + "%"}
+        value={position}
+        oninput={(e) => {
+          const v = e.currentTarget.valueAsNumber;
+          value = currency && v === max ? 0 : v;
+        }}
+        style:--fill={((position - min) / (max - min)) * 100 + "%"}
         onkeydown={(e) => {
           if (e.key === "Enter") {
             e.preventDefault();

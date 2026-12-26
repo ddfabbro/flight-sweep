@@ -90,7 +90,7 @@ function buildPlan(options, weekend, holidays, limit, minEfficiency, country = (
         delay: options.delay,
         timeout: options.timeout,
         retention: options.retention,
-        return_limit: options.return_limit,
+        max_price: options.max_price,
         force_refresh: options.force_refresh,
       },
     };

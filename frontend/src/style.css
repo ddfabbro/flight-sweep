@@ -1893,7 +1893,8 @@ body:has(.resizeSidebar.resizing) {
 }
 .filters {
   display: grid;
-  grid-template-columns: 1.2fr 0.92fr 0.92fr 1.18fr 1.05fr 1fr;
+  /* Every filter stays on one line. Fractions follow the widest value of each button. */
+  grid-template-columns: 127fr 109fr 142fr 133fr 117fr 92fr 119fr;
   gap: 9px;
 }
 .filters .filterButton,
@@ -1958,22 +1959,23 @@ body:has(.resizeSidebar.resizing) {
 }
 @container (max-width: 1118px) {
   .filters {
-    gap: 7px;
+    gap: 6px;
   }
   .filters .filterButton,
   .filters > button,
   .filters button.primary {
     font-size: 13px;
-    padding: 0 8px;
-    gap: 6px;
+    padding: 0 7px;
+    gap: 5px;
   }
 }
-@container (max-width: 902px) {
+@container (max-width: 930px) {
   .filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .filters button.primary {
-    grid-column: auto;
+  .filters button.primary,
+  .filters .searchPreview {
+    grid-column: 1 / -1;
   }
   .filters .filterButton {
     padding: 0 12px;
@@ -2204,6 +2206,21 @@ body:has(.resizeSidebar.resizing) {
 .fares a.amount:hover {
   background: var(--tint, var(--soft));
 }
+.fares .unlisted {
+  color: var(--muted);
+  font-weight: 400;
+}
+.fares a.unpriced {
+  color: var(--blue);
+  font-size: 14px;
+  font-weight: 600;
+}
+.fares a.unpriced svg {
+  width: 14px;
+  height: 14px;
+  margin-left: 5px;
+  vertical-align: -2px;
+}
 @media (max-width: 620px) {
   .fares .metric {
     font-size: 13px;
@@ -2255,7 +2272,7 @@ body:has(.resizeSidebar.resizing) {
 }
 
 .filters .filterButton {
-  white-space: normal;
+  white-space: nowrap;
 }
 .filters .filterButton span {
   white-space: nowrap;

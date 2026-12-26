@@ -97,8 +97,8 @@ class Search(BaseModel):
     currency: str = DEFAULT_CURRENCY
     delay: float = Field(default=2, ge=1, le=30)
     timeout: int = Field(default=60, ge=10, le=120)
-    # Round trips pair returns with this many outbound flights, cheapest first. 0 pairs all.
-    return_limit: int = Field(default=0, ge=0, le=20)
+    # Skip the returns of outbound flights that already cost more than this. 0 checks any price.
+    max_price: int = Field(default=0, ge=0, le=10**9)
     # A scan reads only the outbound page and keeps Google's round-trip price for each flight.
     scan: bool = False
     # One airport code, or several separated by commas for one search that covers them all.
@@ -138,17 +138,28 @@ def leg(flight):
 
 
 def offer(out, back, url, currency):
+    """Build one result row. Google leaves some prices for the browser to load, so those rows
+    have no cost and the user follows the link instead."""
     fare = back or out
-    if not fare.price or fare.currency != currency:
+    if fare.price and fare.currency != currency:
         return None
     names = dict.fromkeys(l.airline.value for f in (out, back) if f for l in f.legs)
     return {
         "airline": " / ".join(names),
         "out": leg(out),
         "back": leg(back) if back else None,
-        "cost": fare.price,
+        "cost": fare.price or None,
         "url": url,
     }
+
+
+def google_only(url):
+    """Build the row for dates whose flights Google shows only in a browser."""
+    return {"airline": "", "out": None, "back": None, "cost": None, "url": url}
+
+
+def cheapest_first(rows):
+    return sorted(rows, key=lambda x: (x["cost"] is None, x["cost"] or 0))
 
 
 class Blocked(Exception):
@@ -173,8 +184,8 @@ def withheld(response):
     """Tell a page whose fares load later in the browser from a route with no flights.
 
     For some routes and dates Google sends the page with its airline filter filled in but no
-    itineraries, and the browser fetches them with a signed request. That page is not an
-    answer, so it must never be cached as "no flights".
+    itineraries, and the browser fetches them with a signed request. That page must never
+    count as "no flights". Asking again gives the same page.
     """
     try:
         payload = extract_payload(response.text)
@@ -364,6 +375,17 @@ def usable(s: Search, segment, flights):
     ]
 
 
+def within_price(s: Search, outbounds):
+    """Keep the outbound flights whose returns this search checks."""
+    if not s.max_price:
+        return outbounds
+    # Google prices each outbound flight from its cheapest round trip, so no return can bring
+    # one over the price limit back under it. Unpriced flights still need their returns.
+    return [
+        f for f in outbounds if not f.price or f.currency != s.currency or f.price <= s.max_price
+    ]
+
+
 def connects(out, back):
     return not back or back.legs[0].departure_datetime > out.legs[-1].arrival_datetime
 
@@ -374,6 +396,51 @@ def stored_flights(rows):
         return [FlightResult.model_validate_json(row) for row in rows]
     except ValueError:
         return None
+
+
+def cached_page_fares(batch: list[Search]):
+    """Build fares from cached pages alone, so a search can show them before any request.
+
+    Searches with other return settings, scans and partial searches leave pages that answer
+    part of this one. An outbound flight without its return page keeps Google's round-trip price.
+    """
+    ttl = batch[0].retention
+    jobs = [(i, s, search_filters(s)) for i, s in enumerate(batch) if not s.force_refresh]
+    firsts = cache.read_many([cache.key(s, build_tfs(f)) for _, s, f in jobs], ttl)
+    starts, lookups = {}, []
+    for n, (i, s, filters) in enumerate(jobs):
+        flights = stored_flights(firsts[n][1]) if n in firsts else None
+        if flights is None:
+            continue
+        starts[i] = {"rows": [], "stamp": firsts[n][0], "complete": True}
+        outbounds = usable(s, filters.flight_segments[0], flights)
+        if s.inbound:
+            outbounds = within_price(s, outbounds)
+        market = airports[s.origin.split(",")[0]]["country"]
+        for out in outbounds:
+            if s.inbound:
+                filters.flight_segments[0].selected_flight = out
+            tfs = build_tfs(filters)
+            url = page_url(tfs, s.currency, "en", market)
+            lookups.append((i, s, filters.flight_segments[-1], out, url, cache.key(s, tfs)))
+    returns = cache.read_many([x[-1] if x[1].inbound else "" for x in lookups], ttl)
+    for n, (i, s, segment, out, url, _) in enumerate(lookups):
+        start, options = starts[i], [None]
+        if s.inbound:
+            backs = stored_flights(returns[n][1]) if n in returns else None
+            if backs is None:
+                start["complete"] = False
+            else:
+                start["stamp"] = min(start["stamp"], returns[n][0])
+                options = usable(s, segment, backs)
+        start["rows"] += [
+            row
+            for back in options
+            if connects(out, back) and (row := offer(out, back, url, s.currency))
+        ]
+    for start in starts.values():
+        start["rows"] = cheapest_first(start["rows"])
+    return starts
 
 
 def matched_fares(s: Search, cancelled, transport):
@@ -409,10 +476,12 @@ def matched_fares(s: Search, cancelled, transport):
             )
             if not flights and withheld(engine.client.last):
                 raise Withheld()
+            # Google leaves some fares for the browser to load. Asking again gives the same page,
+            # so cache unpriced flights too. Force refresh still requests them.
             if all(
                 f.legs
                 and f.duration
-                and (not index and len(segments) == 2 or (f.price and f.currency == s.currency))
+                and (not index and len(segments) == 2 or not f.price or f.currency == s.currency)
                 for f in flights
             ):
                 cache.put(
@@ -425,11 +494,10 @@ def matched_fares(s: Search, cancelled, transport):
     # Pages Google left for the browser to fill in, keyed by issue so the user can open them.
     links = {}
 
-    def result(withheld=False):
+    def result():
         return {
-            "rows": sorted(rows, key=lambda x: x["cost"]),
+            "rows": cheapest_first(rows),
             "partial": bool(issues),
-            "withheld": withheld,
             "stamp": oldest,
             "requests": engine.client.requests,
             "network_seconds": round(engine.client.network_seconds, 3),
@@ -442,16 +510,12 @@ def matched_fares(s: Search, cancelled, transport):
     try:
         outbounds = load(0)
     except Withheld:
-        issues[WITHHELD] += 1
-        links[WITHHELD] = page_url(build_tfs(filters), s.currency, "en", market)
-        return result(withheld=True)
+        rows.append(google_only(page_url(build_tfs(filters), s.currency, "en", market)))
+        return result()
     # A scan keeps each outbound flight with Google's round-trip price and skips the returns.
     returns = len(segments) == 2 and not s.scan
-    if returns and s.return_limit:
-        # Google prices each outbound flight from its cheapest round trip, so the cheapest
-        # outbound flights lead to the cheapest pairings. Unpriced flights go last.
-        outbounds = sorted(outbounds, key=lambda f: (f.price is None, f.price or 0))
-        outbounds = outbounds[: s.return_limit]
+    if returns:
+        outbounds = within_price(s, outbounds)
     for out in outbounds:
         if returns:
             segments[0].selected_flight = out
@@ -470,15 +534,20 @@ def matched_fares(s: Search, cancelled, transport):
                 )
                 issues[message] += 1
                 links[message] = page_url(build_tfs(filters), s.currency, "en", market)
-                continue
+                # Keep the outbound flight. Its link opens the returns that Google left out.
+                options = [None]
             except Exception as exc:
                 logging.getLogger(__name__).exception("Return lookup failed")
                 issues[
                     f"Return lookup for the {out.legs[0].departure_datetime:%H:%M} departure. {reason(exc, s.timeout)}"
                 ] += 1
-                continue
+                # Google already priced this outbound flight, so keep it until a retry succeeds.
+                options = [None]
         else:
             options = [None]
+            if s.inbound:
+                # Link an unpriced flight to its own returns, where the browser can price it.
+                segments[0].selected_flight = None if out.price else out
         url = page_url(build_tfs(filters), s.currency, "en", market)
         for back in options:
             if not connects(out, back):
@@ -486,8 +555,6 @@ def matched_fares(s: Search, cancelled, transport):
             row = offer(out, back, url, s.currency)
             if row:
                 rows.append(row)
-            elif not (back or out).price:
-                issues["Google listed an itinerary without a price."] += 1
             elif not (back or out).currency:
                 issues["The fare currency could not be verified."] += 1
             else:
@@ -498,7 +565,7 @@ def matched_fares(s: Search, cancelled, transport):
 
 
 @app.post("/cached")
-def cached(batch: list[Search], preview: bool = False):
+def cached(batch: list[Search], preview: bool = False, pages: bool = False):
     if not batch or all(s.force_refresh for s in batch):
         return {}
     if len(batch) > 200 or any(x.retention != batch[0].retention for x in batch):
@@ -507,6 +574,8 @@ def cached(batch: list[Search], preview: bool = False):
         return cache.summary(
             [cache.key(x) for x in batch if not x.force_refresh], batch[0].retention
         )
+    if pages:
+        return cached_page_fares(batch)
     hits = cache.read_many([cache.key(x) for x in batch], batch[0].retention)
     return {i: data for i, (_, data) in hits.items() if not batch[i].force_refresh}
 
@@ -607,6 +676,9 @@ def search(s: Search, request: Request, grid: GridSession):
             result = matched_fares(s, cancelled, grid.client)
             if not result["partial"]:
                 cache.put(key, result, s.retention, result["stamp"])
+                if result.get("requests") == 0:
+                    # Cached pages answered everything, so report it like a saved result.
+                    return dict(result, cached=True)
             return result
     except Blocked as exc:
         seconds = pace.remaining()

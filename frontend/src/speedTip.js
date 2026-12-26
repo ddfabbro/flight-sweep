@@ -4,6 +4,8 @@ export const lengthHint =
   "Increase the minimum trip length or narrow the search window to check fewer date pairs and get results faster.";
 export const limitHint =
   "A lower PTO limit can speed up the search. FlightSweep skips dates over the limit before requesting fares.";
+export const priceHint =
+  "A price limit can speed up the search. FlightSweep skips the return lookup for outbound flights that already cost more.";
 
 export function speedTip(node, text) {
   if (!text) return;
