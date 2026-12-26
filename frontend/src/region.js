@@ -33,6 +33,18 @@ export const decimal = (value, digits) =>
     maximumFractionDigits: digits,
   }).format(value);
 
+// Large prices in a narrow button, such as ¥195K.
+export const brief = (value, currency) =>
+  value < 10000
+    ? money(value, currency)
+    : formatter(Intl.NumberFormat, {
+        style: "currency",
+        currency,
+        notation: "compact",
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      }).format(value);
+
 export const money = (value, currency) =>
   formatter(Intl.NumberFormat, {
     style: "currency",

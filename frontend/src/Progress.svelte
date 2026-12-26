@@ -21,6 +21,9 @@
     paneId,
     total,
     finished,
+    pairs,
+    returned,
+    unchecked,
     failed,
     partial,
     stopped,
@@ -33,6 +36,8 @@
     details;
   $: pending = total - finished;
   $: fresh = finished - cached - failed - partial;
+  // A quick scan covers every date pair before it checks any returns.
+  $: scanned = Math.min(finished, pairs);
   $: percent = Math.floor((100 * finished) / total);
   $: state = blocked || stopped ? "Search paused" : busy ? "Searching flights" : "Search complete";
 </script>
@@ -54,7 +59,11 @@
     {/if}
     <div class="inlineStatus">
       <span class="checked">
-        {finished} of {total} checked <b>{percent}%</b>
+        {#if pairs}
+          {scanned < pairs ? scanned + " of " + pairs : pairs} date pairs scanned{returned
+            ? " · returns checked for " + returned
+            : ""}
+        {:else}{finished} of {total} checked{/if} <b>{percent}%</b>
       </span><button
         type="button"
         class="more"
@@ -111,6 +120,10 @@
             : "combinations"}.{/if}
         {#if oldest}
           Oldest cached result saved {new Date(oldest * 1000).toLocaleString()}.{/if}
+      </p>{/if}
+    {#if !busy && unchecked}<p>
+        Quick scan left the returns of {unchecked} date {unchecked === 1 ? "pair" : "pairs"} unchecked.
+        Their “from” prices are Google's estimates.
       </p>{/if}
     {#if issues.length}
       <div class="problems">

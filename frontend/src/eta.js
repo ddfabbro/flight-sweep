@@ -1,12 +1,12 @@
 // All times in seconds. The delay is shared by workers, not divided by them.
 export class SearchClock {
-  constructor({ workers, delay, trip, return_limit, scan }, count) {
+  constructor({ workers, delay, trip, scan }, count) {
     this.delay = delay;
     this.workers = Math.min(workers, count);
     this.remaining = count;
     // Provisional estimate until we see the first uncached route/date: one outbound page
-    // and up to five return pages. A scan loads only the outbound page.
-    this.pages = trip === "Round trip" && !scan ? 1 + Math.min(5, return_limit || 5) : 1;
+    // and five return pages. A scan loads only the outbound page.
+    this.pages = trip === "Round trip" && !scan ? 6 : 1;
     this.latency = 2;
     this.average = 0;
     this.samples = 0;

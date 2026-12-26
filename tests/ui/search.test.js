@@ -183,27 +183,32 @@ try {
   await label("Toggle dark theme").click();
   await label("Search details").hover();
   await checkDetailsColor();
-  // Google sometimes leaves a route's fares for the browser to load. Say so instead of
-  // blaming the filters, and link each date pair to Google Flights.
+  // Google sometimes leaves a route's flights for the browser to load. List each date pair
+  // with its PTO and a link to Google Flights.
   const google = "https://www.google.com/travel/flights?tfs=synthetic&hl=en&gl=JP&curr=USD";
   await p.unroute("**/search");
   await p.route("**/search", (r) =>
     r.fulfill({
       json: {
-        partial: true,
-        withheld: true,
-        issues: [
-          { reason: "Google Flights left these fares out of its search page.", link: google },
-        ],
-        rows: [],
+        partial: false,
+        issues: [],
+        rows: [{ airline: "", out: null, back: null, cost: null, url: google }],
       },
     }),
   );
   await click("Search flights");
-  await p.getByText(/didn't include fares for these dates/).waitFor();
-  assert.equal(await p.getByText(/relax the filters/).count(), 0);
-  const links = p.locator(".issue a", { hasText: "Open in Google Flights" });
-  assert.equal(await links.count(), await p.locator(".issue").count());
+  await p.getByText("Search complete", { exact: true }).waitFor();
+  const links = p.locator("td a.amount", { hasText: "See flights" });
+  const found = await links.count();
+  assert.ok(found > 0);
+  assert.equal(await p.locator(".issue").count(), 0);
+  assert.match(
+    await p.locator(".heading").innerText(),
+    new RegExp(found + " date pairs? on Google only"),
+  );
+  const listed = p.locator(".fares tbody tr").first();
+  assert.match(await listed.innerText(), /Flights shown only on Google/);
+  assert.match(await listed.locator(".efficiency").innerText(), /×|No PTO/);
   assert.equal(await links.first().getAttribute("href"), google);
   assert.equal(await links.first().getAttribute("target"), "_blank");
   console.log("Resume, airport grid, mobile, PTO and withheld fares passed");

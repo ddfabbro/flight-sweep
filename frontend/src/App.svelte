@@ -230,12 +230,9 @@
     workers: 1,
     timeout: 60,
     retention: 6,
-    return_limit: 0,
     combine: true,
     scan_top: 0,
   };
-  // Round trips can pair returns with only the cheapest outbound flights. 0 pairs every flight.
-  const returnLimits = [0, 10, 5, 3];
   // A quick scan prices every date pair from its outbound page, then checks returns for the
   // cheapest date pairs only. 0 checks every date pair in full.
   const scanTops = [0, 50, 20, 10];
@@ -384,7 +381,6 @@
             workers: v.workers,
             timeout: v.timeout,
             retention: v.retention >= 0.25 && v.retention <= 168 ? v.retention : 6,
-            return_limit: returnLimits.includes(v.return_limit) ? v.return_limit : 0,
             combine: v.combine ?? true,
             scan_top: scanTops.includes(v.scan_top) ? v.scan_top : 0,
           };
@@ -503,22 +499,6 @@
                 </span>
               </label>
             {/each}
-          </div>
-        </div>
-        <div class="settingRow">
-          <label for="returnLimit">
-            Return lookups<small>
-              Check returns for all outbound flights or just the cheapest. Fewer checks can miss
-              itineraries.
-            </small>
-          </label>
-          <div class="returnChoice">
-            <select id="returnLimit" bind:value={draft.return_limit}>
-              {#each returnLimits as n}<option value={n}>
-                  {n ? "Cheapest " + n : "All flights"}
-                </option>{/each}
-            </select>
-            <Down />
           </div>
         </div>
         <label class="settingRow force">

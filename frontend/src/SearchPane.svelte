@@ -2,12 +2,21 @@
   export let completed;
   import { api } from "./desktop.js";
   import { num, date, first, dow, range, pto, exclusion, buildPlan, localDay } from "./plan.js";
-  import { lengthHint, limitHint } from "./speedTip.js";
+  import { priceRange, fitPrice } from "./price.js";
+  import { lengthHint, limitHint, priceHint } from "./speedTip.js";
   import CalendarLegend from "./CalendarLegend.svelte";
-  import { WINDOW_DAYS, ANY_PTO, ptoColors, compareFlights } from "./comparison.js";
+  import {
+    WINDOW_DAYS,
+    ANY_PTO,
+    ptoColors,
+    compareFlights,
+    byFare,
+    byPrice,
+  } from "./comparison.js";
   let order = "price";
   import Expand from "@lucide/svelte/icons/maximize-2";
   import Collapse from "@lucide/svelte/icons/minimize-2";
+  import External from "@lucide/svelte/icons/external-link";
   import Filter from "./Filter.svelte";
   import Progress from "./Progress.svelte";
   import HeaderTip from "./HeaderTip.svelte";
@@ -15,9 +24,11 @@
     guide = false;
   function record(job, reasons) {
     const { origin, destination, outbound, inbound } = job.body;
+    // The full check of a date pair replaces the notes from its scan.
     issues = [
-      ...issues,
+      ...issues.filter((item) => item.job !== job.id),
       {
+        job: job.id,
         route: origin.replaceAll(",", "/") + " → " + destination.replaceAll(",", "/"),
         dates: outbound + (inbound ? " – " + inbound : ""),
         reasons,
@@ -54,7 +65,7 @@
     ],
     [
       "Price (" + q.currency + ")",
-      "Total for all selected travelers. Select the header to sort by price. Green marks the lowest visible fare, including ties. Select a price to check availability on Google Flights.",
+      "Total for all selected travelers. Select the header to sort by price. Green marks the lowest visible fare, including ties. Select a price to check availability on Google Flights. See price marks a flight whose price only loads there.",
       "price",
     ],
   ];
@@ -87,6 +98,7 @@
     blocked = false,
     cap = ANY_PTO,
     minEfficiency = 1,
+    maxPrice = 0,
     skipped = [];
   import Swap from "@lucide/svelte/icons/arrow-right-left";
   import Pin from "@lucide/svelte/icons/map-pin";
@@ -137,6 +149,7 @@
       max,
       cap,
       minEfficiency = 1,
+      maxPrice = 0,
       holidays,
       weekend,
     } = initial);
@@ -173,6 +186,17 @@
   // Snap thresholds saved by the previous 0.1× slider to the nearest half step.
   minEfficiency = Math.max(1, Math.min(10, Math.round(minEfficiency * 2) / 2));
   $: limit = cap === ANY_PTO ? Infinity : cap;
+  // A price limit means nothing in another currency, so a currency change clears it.
+  let priced = currency;
+  $: if (currency !== priced) {
+    priced = currency;
+    maxPrice = 0;
+  }
+  // Economy has a lower range, so a price past its end becomes any price.
+  $: prices = priceRange(currency, cabin);
+  $: maxPrice = fitPrice(maxPrice, prices);
+  // Fares from an earlier search keep the currency they were quoted in.
+  $: ceiling = maxPrice && q.currency === currency ? maxPrice : Infinity;
   q = { from, to, start, end, trip, people, cabin, currency };
   $: snapshot = JSON.stringify({
     from,
@@ -186,6 +210,7 @@
     max,
     cap,
     minEfficiency,
+    maxPrice,
     holidays,
     weekend,
     view: { query: submitted, order, details, scrollTop, expanded, shown },
@@ -220,7 +245,9 @@
       : failed || partial
         ? "100%"
         : total
-          ? results.length + " flights"
+          ? flights || !results.length
+            ? flights + " flights"
+            : results.length + " on Google"
           : "";
   $: report({
     snapshot,
@@ -249,8 +276,9 @@
     total = 0,
     failed = 0,
     partial = 0,
-    // Date pairs whose fares Google left out of its search page for the browser to load.
-    withheld = 0,
+    // Date pairs a quick scan covers, and how many had their returns checked.
+    pairs = 0,
+    returned = 0,
     raw = [],
     controller,
     stopped = false;
@@ -285,10 +313,22 @@
         x.leave <= limit &&
         x.efficiency >= minEfficiency &&
         x.days >= min &&
-        x.out.minutes <= max * 60 &&
+        // A price limit can't rule out a flight whose price is unknown.
+        (!x.cost || x.cost <= ceiling) &&
+        // Google may show the flights for some dates only in a browser.
+        (!x.out || x.out.minutes <= max * 60) &&
         (!x.back || x.back.minutes <= max * 60),
     )
     .sort(compareFlights(order));
+  $: flights = results.filter((x) => x.out).length;
+  $: googleOnly = results.length - flights;
+  $: found = [
+    (flights || !googleOnly) && flights + " flights",
+    googleOnly &&
+      googleOnly + (googleOnly === 1 ? " date pair" : " date pairs") + " on Google only",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   // Render long lists in pages, so sorting and live updates stay fast.
   const PAGE = 200;
   let shown = Math.max(PAGE, Number(initial?.view?.shown) || 0);
@@ -300,8 +340,10 @@
   }
 
   // Keep the same trip on a price tie even when the user changes the table sort.
-  const byFare = (a, b) => a.cost - b.cost || a.leave - b.leave || a.d - b.d || a.r - b.r;
-  $: cheapest = results.reduce((best, row) => (!best || byFare(row, best) < 0 ? row : best), null);
+  $: cheapest = results.reduce(
+    (best, row) => (row.cost && (!best || byPrice(row, best) < 0) ? row : best),
+    null,
+  );
   $: lowest = cheapest?.cost;
   function summarize(row, unit) {
     const price = (row.estimate ? "from " : "") + money(row.cost, unit);
@@ -322,6 +364,9 @@
   }
   $: fare = matches && cheapest ? summarize(cheapest, q.currency) : null;
   $: efficiencyScale = ptoColors(results);
+  $: unchecked = pairs
+    ? new Set(raw.filter((x) => x.scanned && x.estimate).map((x) => x.job)).size
+    : 0;
   function toggleOrder(key) {
     order = order === key ? key + (key === "efficiency" ? "Asc" : "Desc") : key;
   }
@@ -330,6 +375,7 @@
     total > 0 &&
     (min < q.min ||
       max > q.max ||
+      (q.max_price && (!maxPrice || maxPrice > q.max_price)) ||
       skipped.some(([d, r]) => !exclusion(d, r, weekend, holidays, limit, minEfficiency)));
   $: options = {
     from,
@@ -341,6 +387,7 @@
     cabin,
     min,
     max,
+    max_price: maxPrice,
     currency,
     ...settings,
     force_refresh: refresh,
@@ -381,7 +428,8 @@
     // A quick scan prices every date pair from its outbound page, then checks the cheapest.
     const top = q.trip === "Round trip" ? Math.min(q.scan_top || 0, count) : 0;
     raw = [];
-    cached = finished = failed = partial = withheld = oldest = 0;
+    cached = finished = failed = partial = returned = oldest = 0;
+    pairs = top ? count : 0;
     total = count + (saved ? 0 : top);
     eta = q.force_refresh ? "Estimating…" : "Checking cache…";
     restoring = !!saved;
@@ -391,14 +439,9 @@
     guide = false;
     controller = new AbortController();
     const { signal } = controller;
-    function append({ id, d, r, body, scan }, data) {
-      if (data.cached) {
-        cached++;
-        oldest = Math.min(oldest || Infinity, data.stamp);
-      }
-      // Full fares replace the estimates from this date pair's scan.
-      if (!scan && raw.some((x) => x.job === id && x.estimate))
-        raw = raw.filter((x) => x.job !== id);
+    function show({ id, d, r, body }, data) {
+      // New fares replace the scan estimates or cached fares shown for this date pair.
+      if (raw.some((x) => x.job === id)) raw = raw.filter((x) => x.job !== id);
       const days = r - d + 1;
       const leave = pto(d, r, weekend, holidays);
       for (const x of data.rows)
@@ -408,26 +451,30 @@
               ...x,
               stamp: data.stamp,
               job: id,
-              estimate: !!scan,
+              estimate: !!body.inbound && !x.back,
+              scanned: !!body.scan,
               d,
               r,
               days,
               // Searches that cover several airports report each flight's own airports.
-              origin: x.out.from ?? body.origin,
-              destination: x.out.to ?? body.destination,
+              origin: x.out?.from ?? body.origin.replaceAll(",", " / "),
+              destination: x.out?.to ?? body.destination.replaceAll(",", " / "),
             },
             leave,
           ),
         );
       raw = raw;
-      if (data.withheld) withheld++;
-      if (data.partial) {
-        partial++;
-        record(
-          { body },
-          data.issues?.length ? data.issues : [{ reason: "Some fare details were unavailable." }],
-        );
+    }
+    function append(job, data) {
+      if (data.cached) {
+        cached++;
+        oldest = Math.min(oldest || Infinity, data.stamp);
       }
+      show(job, data);
+      if (!job.scan) returned++;
+      if (data.partial) partial++;
+      if (data.issues?.length) record(job, data.issues);
+      else if (data.partial) record(job, [{ reason: "Some fare details were unavailable." }]);
       finished++;
     }
     function post(url, body) {
@@ -439,11 +486,11 @@
       });
     }
     const scanJob = (job) => ({ ...job, scan: true, body: { ...job.body, scan: true } });
-    async function cachedResults(jobs) {
+    async function cachedResults(jobs, query = "") {
       if (q.force_refresh || !jobs.length) return {};
       try {
         const res = await post(
-          "/cached",
+          "/cached" + query,
           jobs.map((x) => x.body),
         );
         if (res.ok) return await res.json();
@@ -466,6 +513,22 @@
         if (scanned[j]) append(job, { ...scanned[j], cached: true });
         else if (!saved) todo.push(job);
       });
+    }
+    // A search with other settings may have cached some of the pages these date pairs need.
+    // Show those fares now and look up the date pairs that need no requests first. A scan
+    // skips this because its cached pages answer right away.
+    if (!top) {
+      const ready = new Set();
+      for (let i = 0; i < todo.length && !signal.aborted; i += 100) {
+        const batch = todo.slice(i, i + 100);
+        const early = await cachedResults(batch, "?pages=true");
+        batch.forEach((job, j) => {
+          if (!early[j]) return;
+          show(job, early[j]);
+          if (early[j].complete) ready.add(job);
+        });
+      }
+      todo.sort((a, b) => ready.has(b) - ready.has(a));
     }
     // Restoring a workspace must never contact the provider or consume a refresh.
     if (saved) {
@@ -562,16 +625,18 @@
       if (top && !signal.aborted) {
         await tick();
         // Check the cheapest date pairs that the filters still show, by their lowest price.
-        const lowest = new Map();
-        for (const x of results)
-          if (!lowest.has(x.job) || x.cost < lowest.get(x.job)) lowest.set(x.job, x.cost);
-        const chosen = [...lowest]
-          .sort((a, b) => a[1] - b[1])
-          .slice(0, top)
-          .map(([id]) => id);
+        // Many pairs can share a price, so ties must not depend on the table sort.
+        const chosen = [
+          ...new Set(
+            results
+              .filter((x) => x.cost)
+              .sort(byFare)
+              .map((x) => x.job),
+          ),
+        ].slice(0, top);
         const scanOnly = chosen.filter((id) => !exact.has(id));
         // Date pairs with full fares already, or too few to fill the list, need no lookup.
-        finished += top - scanOnly.length;
+        total = count + scanOnly.length;
         const jobs = scanOnly.map((id) => ({ ...jobAt(id), id }));
         const hits = await cachedResults(jobs);
         todo = jobs.filter((job, j) => {
@@ -642,6 +707,7 @@
     <div class="filters">
       <Filter
         name="Min trip length"
+        short="Min trip"
         hint={lengthHint}
         label="Minimum trip length in days"
         bind:value={min}
@@ -659,6 +725,15 @@
         hours
       />
       <Filter
+        name="Max price"
+        hint={priceHint}
+        label="Maximum price"
+        bind:value={maxPrice}
+        {...prices}
+        initial={0}
+        {currency}
+      />
+      <Filter
         name="PTO limit"
         hint={limitHint}
         label="PTO limit in days"
@@ -670,6 +745,7 @@
       />
       <Filter
         name="PTO efficiency"
+        short="Efficiency"
         label="Minimum PTO efficiency"
         bind:value={minEfficiency}
         min={1}
@@ -680,12 +756,13 @@
       />
       <button
         type="button"
+        aria-label="Holiday calendar"
         onclick={() => {
           month = focusMonth();
           modal.showModal();
         }}
       >
-        <Palm />Holiday calendar
+        <Palm />Holidays
       </button>
       <button class="primary" disabled={!busy && !complete}>
         {#if busy}Stop search{:else}<Search />Search flights{/if}
@@ -766,7 +843,7 @@
     <section>
       <div class="between heading">
         <h2>{q.from.join(" / ")} → {q.to.join(" / ")}</h2>
-        <small>{results.length} flights</small>
+        <small>{found}</small>
         {#if focused && busy}<button class="stopFocus" onclick={() => controller.abort()}>
             Stop search
           </button>{/if}
@@ -787,6 +864,9 @@
           {paneId}
           {total}
           {finished}
+          {pairs}
+          {returned}
+          {unchecked}
           {failed}
           {partial}
           {stopped}
@@ -848,17 +928,22 @@
             {#each visible as x (x)}{@const leave = x.leave}
               {@const shade = efficiencyScale.get(x.efficiency)}
               <tr>
-                <td>{carrierName(x.airline)}</td><td>
+                <td>
+                  {#if x.out}{carrierName(x.airline)}{:else}<span class="unlisted">
+                      Not listed
+                    </span>{/if}
+                </td><td>
                   {full(x.d)} ·
-                  <span class="airportPair">{x.origin} → {x.destination}</span>{@render timing(
-                    x.out,
-                  )}
+                  <span class="airportPair">{x.origin} → {x.destination}</span>
+                  {#if x.out}{@render timing(x.out)}{:else}<small>
+                      Flights shown only on Google
+                    </small>{/if}
                 </td><td>
                   {full(x.r)} ·
                   <span class="airportPair">
                     {x.back?.from ?? x.destination} → {x.back?.to ?? x.origin}
                   </span>{#if x.back}{@render timing(x.back)}{:else}<small>
-                      Return not checked
+                      {x.out ? "Return not checked" : "Flights shown only on Google"}
                     </small>{/if}
                 </td>
 
@@ -882,15 +967,24 @@
                 </td><td>
                   <a
                     class="metric amount"
-                    class:cheapest={x.cost === lowest}
-                    title={x.estimate
-                      ? "Google's lowest round-trip price with this outbound flight. The return was not checked."
-                      : undefined}
+                    class:cheapest={x.cost && x.cost === lowest}
+                    class:unpriced={!x.cost}
+                    title={!x.out
+                      ? "Google shows the flights for these dates only in a browser. Your price and flight duration filters don't apply to them."
+                      : !x.cost
+                        ? "Google lists this flight without a price. Open Google Flights to see it."
+                        : x.estimate
+                          ? "Google's lowest round-trip price with this outbound flight. The return was not checked."
+                          : undefined}
                     href={x.url}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    {#if x.estimate}<small>from</small>{/if}{money(x.cost, q.currency)}
+                    {#if !x.cost}{x.out ? "See price" : "See flights"}<External
+                      />{:else}{#if x.estimate}<small> from </small>{/if}{money(
+                        x.cost,
+                        q.currency,
+                      )}{/if}
                   </a>
                 </td>
               </tr>
@@ -900,18 +994,17 @@
                     ? "Searching Google Flights…"
                     : stopped
                       ? "Search stopped."
-                      : withheld
-                        ? "Google Flights didn't include fares for these dates in its search page. Open them on Google Flights from Details."
-                        : failed
-                          ? "No verified fares available."
-                          : "No matching flights. Try a longer window or relax the filters."}
+                      : failed
+                        ? "No verified fares available."
+                        : "No matching flights. Try a longer window or relax the filters."}
                 </td>
               </tr>{/each}
             {#if results.length > shown}<tr>
                 <td class="showMore" colspan={columns.length}>
                   <button onclick={() => (shown += PAGE)}>
                     Show {Math.min(PAGE, results.length - shown)} more
-                  </button>{shown} of {results.length} flights shown
+                  </button>{shown} of {results.length}
+                  {googleOnly ? "results" : "flights"} shown
                 </td>
               </tr>{/if}
           </tbody>

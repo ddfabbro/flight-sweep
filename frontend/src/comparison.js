@@ -35,11 +35,20 @@ export function ptoColors(rows) {
   return colors;
 }
 
+// Flights Google lists without a price go last. Two of them compare as NaN, which counts as a tie.
+const cost = (row) => row.cost || Infinity;
+
+// Equal prices rank by less PTO, then earlier dates.
+export const byFare = (a, b) => cost(a) - cost(b) || a.leave - b.leave || a.d - b.d || a.r - b.r;
+
+// At the same price, list a fare with a checked return before a quick scan estimate.
+export const byPrice = (a, b) => cost(a) - cost(b) || !!a.estimate - !!b.estimate || byFare(a, b);
+
 export function compareFlights(order) {
   return (a, b) => {
-    const price = a.cost - b.cost;
+    const price = byPrice(a, b);
     if (order === "price") return price;
-    if (order === "priceDesc") return -price;
+    if (order === "priceDesc") return !a.cost - !b.cost || b.cost - a.cost || price;
     if (order === "days") return a.days - b.days || price;
     if (order === "daysDesc") return b.days - a.days || price;
     if (order === "leave") return a.leave - b.leave || price;
