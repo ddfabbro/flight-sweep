@@ -8,7 +8,7 @@ dependencies = [
   "airportsdata==20261207", "anyio==4.16.0", "babel==2.19.0",
   "curl-cffi==0.17.1", "fastapi==0.168.0", "flights==0.11.1",
   "pydantic==2.14.4",
-  "tzdata==2026.6", "uvicorn==0.56.0",
+  "tzdata==2026.6", "uvicorn==0.58.0",
 ]
 
 [dependency-groups]
