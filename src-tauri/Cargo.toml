@@ -23,7 +23,7 @@ flate2 = "=1.1.11"
 hex = "=0.4.3"
 sha2 = "=0.11.3"
 tempfile = "=3.27.0"
-tauri = { version = "=2.13.0", features = ["custom-protocol"] }
+tauri = { version = "=2.13.1", features = ["custom-protocol"] }
 tauri-plugin-single-instance = "=2.5.5"
 tauri-plugin-window-state = "=2.5.1"
 tauri-plugin-notification = "=2.8.1"
